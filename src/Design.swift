@@ -92,6 +92,37 @@ struct IslandShape: Shape {
 
 // MARK: - Surfaces
 
+/// Developer snapshots can't capture live glass, so they can ask for solid surfaces.
+enum DebugFlags { nonisolated(unsafe) static var solidGlass = false }
+
+/// Smoky black glass: you can sense what's behind it, but it reads as black,
+/// never tinted by the wallpaper. A faint diagonal sheen and a bright rim make
+/// it catch the light like polished obsidian.
+struct BlackGlass<S: Shape>: View {
+    var shape: S
+    /// 0 = clear glass, 1 = solid black.
+    var density: Double = 0.66
+    var body: some View {
+        ZStack {
+            if #available(macOS 26, *) {
+                Color.clear.glassEffect(.regular.tint(Color.black.opacity(density)), in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+            }
+            // A neutral black layer removes the wallpaper's colour cast.
+            shape.fill(Color(white: 0.02).opacity(density * 0.72))
+            // Sheen: light grazing the top-left, a softer echo bottom-right.
+            shape.fill(LinearGradient(stops: [
+                .init(color: Color.white.opacity(0.10), location: 0),
+                .init(color: Color.white.opacity(0.02), location: 0.32),
+                .init(color: .clear, location: 0.6),
+                .init(color: Color.white.opacity(0.035), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing))
+            shape.fill(RadialGradient(colors: [Color.white.opacity(0.07), .clear], center: UnitPoint(x: 0.22, y: 0), startRadius: 0, endRadius: 220))
+        }
+    }
+}
+
 /// Glass that stays legible over any wallpaper: Liquid Glass on macOS 26,
 /// a dark material before that, solid when Reduce Transparency is on. A thin
 /// light-catching rim on top gives it thickness.
@@ -101,13 +132,10 @@ struct GlassSurface<S: InsettableShape>: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     var body: some View {
         ZStack {
-            if reduceTransparency {
+            if reduceTransparency || DebugFlags.solidGlass {
                 shape.fill(Color(white: 0.09))
-            } else if #available(macOS 26, *) {
-                Color.clear.glassEffect(.regular.tint(Color.black.opacity(tint)), in: shape)
             } else {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Color.black.opacity(tint))
+                BlackGlass(shape: shape, density: tint)
             }
             shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.06), Color.white.opacity(0.02)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
         }

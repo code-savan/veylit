@@ -19,9 +19,11 @@ final class PrivacyGuard {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var watcherPresent: (@convention(c) () -> Bool)?
     @ObservationIgnored private var autoEnabled = false
+    /// Kept up to date from launch/quit notifications, so the 2 s check never lists every app.
+    @ObservationIgnored private var helperRunning = false
 
     // Helper apps that only run while a meeting app is sharing the screen.
-    private static let shareHelpers: Set<String> = ["us.zoom.CptHost", "us.zoom.caphost", "com.cisco.webexmeetingsapp.sharing", "com.microsoft.teams2.sharing"]
+    fileprivate static let shareHelpers: Set<String> = ["us.zoom.CptHost", "us.zoom.caphost", "com.cisco.webexmeetingsapp.sharing", "com.microsoft.teams2.sharing"]
 
     func start() {
         if let h = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight", RTLD_LAZY),
@@ -30,7 +32,14 @@ final class PrivacyGuard {
         }
         let ws = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
-            observers.append(ws.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { PrivacyGuard.shared.evaluate() } })
+            observers.append(ws.addObserver(forName: name, object: nil, queue: .main) { note in
+                let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                MainActor.assumeIsolated {
+                    guard let id, PrivacyGuard.shareHelpers.contains(id) else { return }
+                    PrivacyGuard.shared.refreshHelpers()
+                    PrivacyGuard.shared.evaluate()
+                }
+            })
         }
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { PrivacyGuard.shared.evaluate() }
@@ -41,7 +50,12 @@ final class PrivacyGuard {
         t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        refreshHelpers()
         evaluate()
+    }
+
+    private func refreshHelpers() {
+        helperRunning = NSWorkspace.shared.runningApplications.contains { Self.shareHelpers.contains($0.bundleIdentifier ?? "") }
     }
 
     func evaluate() {
@@ -70,8 +84,7 @@ final class PrivacyGuard {
     private func detect() -> String? {
         if P.autoPrivacyShare {
             if watcherPresent?() == true { return "Screen sharing" }
-            let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-            if !running.isDisjoint(with: Self.shareHelpers) { return "Screen sharing" }
+            if helperRunning { return "Screen sharing" }
         }
         if P.autoPrivacyMirror, Self.isMirroring() { return "Presenting" }
         if P.autoPrivacyCamera, Self.cameraInUse() { return "Camera on" }

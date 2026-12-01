@@ -74,12 +74,7 @@ struct IslandView: View {
             shape.fill(Color.black)
         } else {
             ZStack(alignment: .top) {
-                if #available(macOS 26, *) {
-                    Color.clear.glassEffect(.regular.tint(Color.black.opacity(mode == .compact ? 0.55 : 0.42)), in: shape)
-                } else {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(Color.black.opacity(mode == .compact ? 0.55 : 0.42))
-                }
+                BlackGlass(shape: shape, density: mode == .compact ? 0.78 : 0.66)
                 // In the glass style the top stays black so it melts into the notch.
                 if style == .glass {
                     LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
@@ -130,7 +125,7 @@ struct CompactContent: View {
         case .media:
             AppIconView(icon: media.appIcon, fallback: media.artwork, size: 17).transition(pop)
         case .hud:
-            Image(systemName: hudSymbol).font(.system(size: 12, weight: .semibold))
+            Image(systemName: hudSymbol, variableValue: IslandModel.shared.hud == .volume ? IslandModel.shared.hudValue : nil).font(.system(size: 12, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace)).frame(width: 20).transition(pop)
         case .timer:
             ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14).transition(pop)
@@ -218,7 +213,7 @@ struct CompactContent: View {
         switch model.hud {
         case .volume:
             if SystemModel.shared.muted || model.hudValue < 0.001 { return "speaker.slash.fill" }
-            return model.hudValue < 0.34 ? "speaker.wave.1.fill" : (model.hudValue < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill")
+            return "speaker.wave.3.fill"
         case .brightness: return model.hudValue < 0.5 ? "sun.min.fill" : "sun.max.fill"
         case .battery: return model.hudCharging ? "bolt.fill" : SystemModel.shared.batterySymbol
         case .none: return "circle"

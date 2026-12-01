@@ -275,11 +275,13 @@ final class ClipboardPanel: NSPanel {
 @MainActor
 final class ClipboardController {
     static let shared = ClipboardController()
-    private var panel: ClipboardPanel?
+    fileprivate var panel: ClipboardPanel?
     private var keyMonitor: Any?
     private var resignObserver: NSObjectProtocol?
     private var previousApp: NSRunningApplication?
-    private let size = CGSize(width: 900, height: 330)
+    fileprivate var shownAt = Date.distantPast
+    /// Room for the board (400×560), its clip on top and its shadow.
+    private let size = CGSize(width: 480, height: 640)
 
     func toggle() { ClipboardModel.shared.visible ? hide() : show() }
 
@@ -294,11 +296,14 @@ final class ClipboardController {
         let model = ClipboardModel.shared
         guard !model.visible else { return }
         previousApp = NSWorkspace.shared.frontmostApplication
+        shownAt = Date()
         if panel == nil { makePanel() }
         guard let panel else { return }
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main ?? NSScreen.screens[0]
         let visible = screen.visibleFrame
-        panel.setFrame(CGRect(x: (visible.midX - size.width / 2).rounded(), y: visible.minY + 16, width: size.width, height: size.height), display: false)
+        // Centred, a little above the middle — where your eyes already are.
+        let y = min(visible.maxY - size.height, visible.midY - size.height / 2 + visible.height * 0.06)
+        panel.setFrame(CGRect(x: (visible.midX - size.width / 2).rounded(), y: max(visible.minY, y).rounded(), width: size.width, height: size.height), display: false)
         model.query = ""; model.filter = .all; model.selection = 0; model.toast = nil
         panel.alphaValue = 1
         panel.orderFrontRegardless()
@@ -332,7 +337,10 @@ final class ClipboardController {
         resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: .main) { _ in
             MainActor.assumeIsolated {
                 // Clicking elsewhere closes the tray — unless Quick Look or a menu took focus.
-                if NSApp.keyWindow == nil || !(NSApp.keyWindow is ClipboardPanel) { ClipboardController.shared.hide() }
+                // Focus can flicker while the board appears; only a real click elsewhere counts.
+                let c = ClipboardController.shared
+                guard Date().timeIntervalSince(c.shownAt) > 0.6 else { c.panel?.makeKey(); return }
+                if NSApp.keyWindow == nil || !(NSApp.keyWindow is ClipboardPanel) { c.hide() }
             }
         }
     }
@@ -353,9 +361,9 @@ final class ClipboardController {
         case 53: // esc
             if !model.query.isEmpty { model.query = ""; return true }
             hide(); return true
-        case 123: // ←
+        case 126: // ↑
             withAnimation(Motion.snappy) { model.selection = max(0, model.selection - 1) }; return true
-        case 124: // →
+        case 125: // ↓
             withAnimation(Motion.snappy) { model.selection = min(max(0, list.count - 1), model.selection + 1) }; return true
         case 36, 76: // return
             guard list.indices.contains(model.selection) else { return true }
@@ -406,267 +414,3 @@ final class ClipboardController {
     }
 }
 
-// MARK: - Tray views
-
-struct ClipboardTray: View {
-    @FocusState private var searchFocused: Bool
-    var body: some View {
-        let model = ClipboardModel.shared
-        VStack(spacing: Space.m) {
-            header
-            if model.filtered.isEmpty { empty } else { cards }
-            footer
-        }
-        .padding(.horizontal, Space.xl).padding(.top, Space.l).padding(.bottom, Space.m)
-        .frame(width: 860, height: 290)
-        .background(GlassSurface(radius: 30, tint: 0.42))
-        .shadow(color: .black.opacity(0.35), radius: 26, y: 14)
-        .scaleEffect(model.visible ? 1 : 0.96, anchor: .bottom)
-        .offset(y: model.visible ? 0 : 26)
-        .opacity(model.visible ? 1 : 0)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .environment(\.colorScheme, .dark)
-        .onChange(of: model.visible) { _, v in if v { searchFocused = true } }
-        .onAppear { searchFocused = true }
-    }
-
-    private var header: some View {
-        let model = ClipboardModel.shared
-        return HStack(spacing: Space.s) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.tertiary)
-                TextField("Search clipboard", text: Binding(get: { model.query }, set: { model.query = $0; model.selection = 0 }))
-                    .textFieldStyle(.plain).font(.system(size: 13)).focused($searchFocused)
-            }
-            .padding(.horizontal, 12).frame(width: 220, height: 30)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
-            .overlay(Capsule().strokeBorder(Color.white.opacity(searchFocused ? 0.18 : 0.06), lineWidth: 1))
-            FilterBar()
-            Spacer(minLength: 4)
-            if let toast = model.toast {
-                Label(toast, systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.focus)
-                    .transition(.scale.combined(with: .opacity))
-            }
-            Menu {
-                Button("Clear History (Keep Pinned)") { model.clear() }
-                Button("Clear Everything") { model.clear(keepPinned: false) }
-                Divider()
-                Button("Clipboard Settings…") { ClipboardController.shared.hide(); AppDelegate.shared?.openSettings() }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 30)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        }
-        .foregroundStyle(Ink.primary)
-    }
-
-    private var cards: some View {
-        let model = ClipboardModel.shared
-        let list = model.filtered
-        return ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: Space.m) {
-                    ForEach(Array(list.enumerated()), id: \.element.id) { index, item in
-                        ClipCard(item: item, index: index, selected: index == model.selection)
-                            .id(item.id)
-                            .onTapGesture(count: 2) { ClipboardController.shared.paste(item) }
-                            .onTapGesture { withAnimation(Motion.snappy) { model.selection = index } }
-                            .contextMenu {
-                                Button("Paste") { ClipboardController.shared.paste(item) }
-                                Button("Copy") { ClipboardController.shared.copyOnly(item) }
-                                Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
-                                if item.kind == .link, let url = URL(string: item.text) { Button("Open Link") { NSWorkspace.shared.open(url) } }
-                                if item.kind == .file { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.filePaths.map { URL(fileURLWithPath: $0) }) } }
-                                Divider()
-                                Button("Delete") { model.delete(item) }
-                            }
-                            .onDrag { dragProvider(item) }
-                    }
-                }
-                .padding(.vertical, 8).padding(.horizontal, 2)
-            }
-            .frame(height: 196)
-            .onChange(of: model.selection) { _, i in
-                if list.indices.contains(i) { withAnimation(Motion.smooth) { proxy.scrollTo(list[i].id, anchor: .center) } }
-            }
-        }
-    }
-
-    private var empty: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "doc.on.clipboard").font(.system(size: 30, weight: .light)).foregroundStyle(Ink.tertiary)
-            Text(ClipboardModel.shared.query.isEmpty ? "Nothing here yet" : "No matches").font(.system(size: 14, weight: .semibold))
-            Text(ClipboardModel.shared.query.isEmpty ? "Copy something with ⌘C and it'll wait for you here." : "Try a different word.")
-                .font(.system(size: 12)).foregroundStyle(Ink.tertiary)
-        }
-        .frame(maxWidth: .infinity).frame(height: 196)
-        .foregroundStyle(Ink.primary)
-    }
-
-    private var footer: some View {
-        HStack(spacing: Space.l) {
-            KeyHint(keys: "↩", label: "Paste")
-            KeyHint(keys: "⌘↩", label: "Copy")
-            KeyHint(keys: "⌘1–9", label: "Quick paste")
-            KeyHint(keys: "⌘P", label: "Pin")
-            KeyHint(keys: "⌫", label: "Delete")
-            KeyHint(keys: "⇥", label: "Filter")
-            Spacer()
-            Text("\(ClipboardModel.shared.items.count) clips · stays on this Mac").font(.system(size: 11)).foregroundStyle(Ink.quaternary)
-        }
-    }
-
-    private func dragProvider(_ item: ClipItem) -> NSItemProvider {
-        switch item.kind {
-        case .file: return NSItemProvider(object: URL(fileURLWithPath: item.filePaths.first ?? "") as NSURL)
-        case .image: return ClipboardModel.shared.image(for: item).map { NSItemProvider(object: $0) } ?? NSItemProvider()
-        default: return NSItemProvider(object: item.text as NSString)
-        }
-    }
-}
-
-private struct FilterBar: View {
-    @Namespace private var ns
-    var body: some View {
-        let model = ClipboardModel.shared
-        HStack(spacing: 2) {
-            ForEach(ClipFilter.allCases) { f in
-                Button { withAnimation(Motion.snappy) { model.filter = f; model.selection = 0 } } label: {
-                    Text(f.title).font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(model.filter == f ? Color.black : Ink.secondary)
-                        .padding(.horizontal, 11).frame(height: 26)
-                        .background { if model.filter == f { Capsule().fill(Color.white.opacity(0.92)).matchedGeometryEffect(id: "filter", in: ns) } }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(PressScaleStyle())
-            }
-        }
-        .padding(2)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-    }
-}
-
-private struct KeyHint: View {
-    var keys: String
-    var label: String
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(keys).font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 17)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.1)))
-            Text(label).font(.system(size: 11))
-        }
-        .foregroundStyle(Ink.tertiary)
-    }
-}
-
-struct ClipCard: View {
-    let item: ClipItem
-    let index: Int
-    let selected: Bool
-    @State private var hover = false
-    @State private var appeared = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                AppBadge(bundleID: item.appBundleID)
-                Text(item.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(item.tint)
-                Spacer(minLength: 2)
-                if item.pinned { Image(systemName: "pin.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.alarm) }
-                Text(item.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                    .font(.system(size: 10)).foregroundStyle(Ink.quaternary).lineLimit(1)
-            }
-            .padding(.horizontal, 12).frame(height: 32)
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            if index < 9 {
-                HStack { Spacer(); Text("⌘\(index + 1)").font(.system(size: 9.5, weight: .semibold, design: .rounded)).foregroundStyle(Ink.quaternary) }
-                    .padding(.horizontal, 10).padding(.bottom, 7)
-            }
-        }
-        .frame(width: 176, height: 178)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(LinearGradient(colors: [Color.white.opacity(hover || selected ? 0.13 : 0.09), Color.white.opacity(hover || selected ? 0.07 : 0.045)], startPoint: .top, endPoint: .bottom))
-        )
-        .overlay(alignment: .top) {
-            // A soft tint of the clip's type along the top edge.
-            LinearGradient(colors: [item.tint.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom).frame(height: 44)
-                .clipShape(UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18, style: .continuous))
-                .allowsHitTesting(false)
-        }
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(selected ? Color.white.opacity(0.85) : Color.white.opacity(0.08), lineWidth: selected ? 2 : 0.5))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .shadow(color: .black.opacity(selected ? 0.35 : 0), radius: 10, y: 6)
-        .scaleEffect(selected ? 1.03 : (hover ? 1.015 : 1))
-        .offset(y: selected ? -3 : (hover ? -1.5 : 0))
-        .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 14)
-        .onHover { hover = $0 }
-        .animation(Motion.snappy, value: selected)
-        .animation(.easeOut(duration: 0.15), value: hover)
-        .onAppear {
-            withAnimation(Motion.pick(.spring(response: 0.42, dampingFraction: 0.8).delay(Double(min(index, 8)) * 0.025))) { appeared = true }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.title): \(item.text)")
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    @ViewBuilder private var content: some View {
-        switch item.kind {
-        case .text:
-            Text(item.text).font(.system(size: 12.5)).foregroundStyle(Ink.primary).lineLimit(6).lineSpacing(1.5)
-                .padding(.horizontal, 12).padding(.top, 2)
-        case .link:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "globe").font(.system(size: 18, weight: .medium)).foregroundStyle(item.tint)
-                    .frame(width: 38, height: 38).background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(item.tint.opacity(0.15)))
-                Text(URL(string: item.text)?.host?.replacingOccurrences(of: "www.", with: "") ?? item.text)
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.primary).lineLimit(1)
-                Text(URL(string: item.text)?.path ?? "").font(.system(size: 11)).foregroundStyle(Ink.tertiary).lineLimit(2)
-            }
-            .padding(.horizontal, 12).padding(.top, 2)
-        case .color:
-            VStack(alignment: .leading, spacing: 8) {
-                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(item.tint).frame(height: 76)
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.15), lineWidth: 0.5))
-                Text(item.text).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Ink.primary)
-            }
-            .padding(.horizontal, 12).padding(.top, 2)
-        case .image:
-            Group {
-                if let img = ClipboardModel.shared.image(for: item) {
-                    Image(nsImage: img).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "photo").font(.system(size: 26)).foregroundStyle(Ink.tertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(width: 152, height: 104)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .padding(.horizontal, 12).padding(.top, 2)
-        case .file:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable().frame(width: 46, height: 46)
-                Text(item.text).font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.primary).lineLimit(2)
-            }
-            .padding(.horizontal, 12).padding(.top, 2)
-        }
-    }
-}
-
-private struct AppBadge: View {
-    let bundleID: String?
-    var body: some View {
-        Group {
-            if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
-            } else {
-                Image(systemName: "doc.on.clipboard").font(.system(size: 9)).foregroundStyle(Ink.tertiary)
-            }
-        }
-        .frame(width: 16, height: 16)
-    }
-}

@@ -4,6 +4,7 @@
 import AppKit
 import SwiftUI
 import IOBluetooth
+import CoreBluetooth
 import Observation
 
 struct BTDevice: Identifiable, Equatable {
@@ -77,16 +78,43 @@ final class DevicesModel {
 /// Watches Bluetooth connections. IOBluetooth delivers connect/disconnect
 /// events; battery levels are read on connect and once a minute while connected.
 @MainActor
-final class BluetoothEngine: NSObject {
+final class BluetoothEngine: NSObject, CBCentralManagerDelegate {
     static let shared = BluetoothEngine()
     private var connectNote: IOBluetoothUserNotification?
     private var disconnectNotes: [String: IOBluetoothUserNotification] = [:]
     private var timer: Timer?
     private var started = false
+    private var central: CBCentralManager?
 
+    /// IOBluetooth blocks the calling thread until the person answers the
+    /// Bluetooth permission prompt — which would freeze the island. So check
+    /// permission first and ask through CoreBluetooth, which never blocks.
     func start() {
         guard P.bluetooth, !started else { return }
+        switch CBManager.authorization {
+        case .allowedAlways:
+            begin()
+        case .notDetermined:
+            DevicesModel.shared.status = "Waiting for Bluetooth permission…"
+            central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        default:
+            DevicesModel.shared.status = "Bluetooth access is off. Allow Veylit in System Settings → Privacy & Security → Bluetooth."
+        }
+    }
+
+    nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        Task { @MainActor in
+            let engine = BluetoothEngine.shared
+            if CBManager.authorization == .allowedAlways { engine.begin() }
+            else if CBManager.authorization != .notDetermined { DevicesModel.shared.status = "Bluetooth access is off. Allow Veylit in System Settings → Privacy & Security → Bluetooth." }
+            engine.central = nil
+        }
+    }
+
+    private func begin() {
+        guard !started else { return }
         started = true
+        DevicesModel.shared.status = "Bluetooth devices appear here when they connect."
         connectNote = IOBluetoothDevice.register(forConnectNotifications: self, selector: #selector(connected(_:device:)))
         refresh(announce: nil)
         let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { BluetoothEngine.shared.refresh(announce: nil) } }

@@ -34,27 +34,32 @@ struct MediaCard: View {
                       detail: "Play something in Music, Spotify, Podcasts or your browser.",
                       actionTitle: media.error == nil ? nil : "Reconnect", action: { MediaEngine.shared.retry() })
         } else {
-            VStack(spacing: 10) {
-                HStack(alignment: .center, spacing: Space.l) {
+            VStack(spacing: 12) {
+                // Artwork, then title and artist held together as one unit.
+                HStack(alignment: .center, spacing: 14) {
                     Button { media.openApp() } label: {
-                        ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 76, radius: 16, glow: true)
+                        ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 60, radius: 13, glow: true)
                     }
                     .buttonStyle(HoverLiftStyle())
                     .help("Open \(media.appName)")
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            Text(media.displayTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                            Spacer(minLength: 4)
-                            Waveform(playing: media.playing, color: media.accent).frame(width: 18, height: 14)
+                        Text(media.displayTitle)
+                            .font(.system(size: 15, weight: .semibold)).tracking(-0.2)
+                            .lineLimit(1).truncationMode(.tail)
+                        HStack(spacing: 5) {
+                            Text(media.displayArtist).lineLimit(1).truncationMode(.tail)
+                            if !media.album.isEmpty && media.album != media.title {
+                                Text("·").foregroundStyle(Ink.quaternary)
+                                Text(media.album).lineLimit(1).truncationMode(.tail).foregroundStyle(Ink.tertiary).layoutPriority(-1)
+                            }
                         }
-                        Text(media.displayArtist).font(.system(size: 12.5)).foregroundStyle(Ink.secondary).lineLimit(1)
-                        Spacer(minLength: 4)
-                        TransportRow()
+                        .font(.system(size: 12.5)).foregroundStyle(Ink.secondary)
                     }
-                    .frame(height: 76)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Waveform(playing: media.playing, color: media.accent).frame(width: 20, height: 16)
                 }
                 ScrubberRow()
-                VolumeRow()
+                ControlsRow()
             }
         }
     }
@@ -77,10 +82,26 @@ private struct HoverLiftBody: View {
     }
 }
 
+/// Volume on the left, transport in the centre, output on the right — the
+/// same arrangement as the Now Playing module in Control Center.
+private struct ControlsRow: View {
+    var body: some View {
+        ZStack {
+            HStack {
+                VolumeControl()
+                Spacer()
+                OutputPicker()
+            }
+            TransportRow()
+        }
+        .frame(height: 38)
+    }
+}
+
 private struct TransportRow: View {
     var body: some View {
         let media = MediaModel.shared
-        HStack(spacing: 4) {
+        HStack(spacing: 10) {
             Button { media.supportsSkip15 ? media.scrub(to: max(0, media.elapsed() - 15)) : MediaEngine.shared.previous() } label: {
                 Image(systemName: media.supportsSkip15 ? "gobackward.15" : "backward.fill").font(.system(size: 14, weight: .semibold))
             }
@@ -98,9 +119,7 @@ private struct TransportRow: View {
             }
             .buttonStyle(IconButtonStyle(size: 32)).disabled(!media.canSkip)
             .accessibilityLabel(media.supportsSkip15 ? "Forward 15 seconds" : "Next")
-            Spacer(minLength: 0)
         }
-        .padding(.leading, -7)
     }
 }
 
@@ -130,54 +149,61 @@ private struct ScrubberRow: View {
     }
 }
 
-private struct VolumeRow: View {
+/// A speaker whose waves fill with the level, and a short slider beside it.
+private struct VolumeControl: View {
     var body: some View {
         let system = SystemModel.shared
-        HStack(spacing: 10) {
-            Button { SystemMonitor.shared.toggleMute() } label: {
-                Image(systemName: system.muted || system.volume < 0.001 ? "speaker.slash.fill" : "speaker.wave.1.fill")
-                    .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.secondary)
+        let silent = system.muted || system.volume < 0.001
+        HStack(spacing: 6) {
+            Button { SystemMonitor.shared.toggleMute(); haptic() } label: {
+                Image(systemName: silent ? "speaker.slash.fill" : "speaker.wave.3.fill", variableValue: Double(system.volume))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(silent ? Ink.tertiary : Ink.secondary)
                     .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 18, alignment: .leading)
             }
-            .buttonStyle(IconButtonStyle(size: 24))
+            .buttonStyle(IconButtonStyle(size: 28))
             .disabled(!system.muteSupported && !system.volumeSupported)
             .accessibilityLabel(system.muted ? "Unmute" : "Mute")
-            CapsuleSlider(value: Double(system.volume), tint: Color.white.opacity(0.85), label: "Output volume",
+            CapsuleSlider(value: silent ? 0 : Double(system.volume), tint: Color.white.opacity(0.9), label: "Volume",
                           onChange: { SystemMonitor.shared.setVolume(Float($0)) })
+                .frame(width: 78)
                 .disabled(!system.volumeSupported)
                 .opacity(system.volumeSupported ? 1 : 0.4)
-            OutputPicker()
         }
-        .padding(.leading, -6)
+        .help(system.volumeSupported ? "Volume \(Int(system.volume * 100))%" : (system.audioError ?? "This output has a fixed volume"))
     }
 }
 
-/// The current output, and a menu to switch — like the Sound menu in Control Center.
+/// Where sound plays. A single glyph; the menu lists every output.
 private struct OutputPicker: View {
+    @State private var hover = false
     var body: some View {
         let system = SystemModel.shared
         let current = system.outputs.first { $0.id == system.deviceID }
         Menu {
-            ForEach(system.outputs) { out in
-                Button {
-                    Audio.setDefaultOutput(out.id); haptic()
-                } label: {
-                    if out.id == system.deviceID { Label(out.name, systemImage: "checkmark") } else { Text(out.name) }
+            Section("Output") {
+                ForEach(system.outputs) { out in
+                    Button {
+                        Audio.setDefaultOutput(out.id); haptic()
+                    } label: {
+                        if out.id == system.deviceID { Label(out.name, systemImage: "checkmark") } else { Text(out.name) }
+                    }
                 }
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: current?.symbol ?? "hifispeaker.fill").font(.system(size: 10, weight: .semibold))
-                Text(system.deviceName).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Ink.quaternary)
-            }
-            .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.tertiary)
-            .padding(.horizontal, 9).frame(height: 22)
-            .background(Capsule().fill(Ink.fill))
+            Image(systemName: current?.symbol ?? "airplayaudio")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(hover ? Ink.primary : Ink.secondary)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(hover ? Ink.fillHover : Ink.fill))
+                .contentShape(Circle())
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        .frame(maxWidth: 160, alignment: .trailing)
-        .help("Choose where sound plays")
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.14), value: hover)
+        .help("Playing on \(system.deviceName)")
+        .accessibilityLabel("Output: \(system.deviceName)")
     }
 }
 

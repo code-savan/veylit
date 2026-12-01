@@ -177,7 +177,7 @@ final class IslandModel {
     var expandedContentHeight: CGFloat {
         if Activities.shared.privacy && [.note, .today].contains(tab) { return 92 }
         switch tab {
-        case .media: return MediaModel.shared.active ? 132 : 80
+        case .media: return MediaModel.shared.active ? 138 : 80
         case .today: return TodayLayout.height
         case .focus: return Activities.shared.hasTimer ? 104 : 88
         case .shelf: return Activities.shared.files.isEmpty ? 96 : 128

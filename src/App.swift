@@ -245,6 +245,7 @@ enum Debug {
             withAnimation { Activities.shared.privacy = q("on") != "0" }
             if q("on") != "0" { model.showPeek(.privacy, seconds: 60) }
         case "/clips":
+            DebugFlags.solidGlass = q("solid") == "1"
             ClipboardController.shared.show()
             if let path = q("path") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ClipboardController.shared.snapshot(to: path) }

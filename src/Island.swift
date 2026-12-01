@@ -93,7 +93,7 @@ final class IslandController {
         panel.orderFrontRegardless()
         installMonitors()
         installObservers()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.checkFullscreen() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { IslandController.shared?.scheduleFullscreenCheck() }
     }
 
     // MARK: geometry
@@ -316,16 +316,30 @@ final class IslandController {
         LockCards.shared.reconcile()
     }
 
-    private var fullscreenWork: DispatchWorkItem?
+    private var fullscreenWork: [DispatchWorkItem] = []
+    private var fullscreenTimer: Timer?
+
+    /// Checks right away and again as the full-screen animation finishes (it
+    /// takes most of a second), then keeps a light 1.5 s watch for cases with
+    /// no notification at all — like a video going full screen inside Chrome.
     func scheduleFullscreenCheck() {
-        fullscreenWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.checkFullscreen() }
-        fullscreenWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        fullscreenWork.forEach { $0.cancel() }
+        fullscreenWork = [0.15, 0.6, 1.2, 2.0].map { delay in
+            let work = DispatchWorkItem { IslandController.shared?.checkFullscreen() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+            return work
+        }
+        if fullscreenTimer == nil {
+            let t = Timer(timeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { IslandController.shared?.checkFullscreen() } }
+            t.tolerance = 0.5
+            RunLoop.main.add(t, forMode: .common)
+            fullscreenTimer = t
+        }
     }
 
-    /// One window-list read per space change or app switch (1.3 did this every second).
+    /// Reads the on-screen window list (about a millisecond).
     private func checkFullscreen() {
+        guard !locked else { return }
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
         let bounds = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height)
@@ -339,7 +353,8 @@ final class IslandController {
             if abs(frame.minX - bounds.minX) < 2 && abs(frame.minY - bounds.minY) < 2 && frame.width >= bounds.width - 2 && frame.height >= bounds.height - 2 { fs = true; break }
         }
         fullscreen = fs
-        setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded)
+        // Never hide it out from under the pointer.
+        setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside)
     }
 
     private func setFullscreenHidden(_ hide: Bool) {
