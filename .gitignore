@@ -1,0 +1,11 @@
+# Build output
+build/
+dist/
+*.dmg
+assets/adapter/
+
+# Local notes from earlier versions
+docs/archive-1.3/
+
+# macOS
+.DS_Store

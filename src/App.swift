@@ -1,0 +1,253 @@
+// App lifecycle: menu-bar item, global shortcuts, URL actions, settings window.
+
+import AppKit
+import SwiftUI
+import Carbon
+import ServiceManagement
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var shared: AppDelegate?
+    private var island: IslandController?
+    private var settingsWindow: NSWindow?
+    private var statusItem: NSStatusItem?
+    private var clock: Timer?
+    private let hotKeys = HotKeys()
+    private var showedWindowOnLaunch = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(handleOpenApplication(_:withReplyEvent:)),
+                                                     forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenApplication))
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        let env = ProcessInfo.processInfo.environment
+        island = env["VEYLIT_SKIP_PANEL"] == nil ? IslandController() : nil
+        MediaEngine.shared.start()
+        if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
+        if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
+        LiveCenter.shared.start()
+
+        // One gentle 1 Hz clock for timers and alarms. Views that show live
+        // time use their own TimelineViews, so this never redraws the island.
+        let t = Timer(timeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                Activities.shared.tick()
+                LiveCenter.shared.tick()
+            }
+        }
+        t.tolerance = 0.2
+        RunLoop.main.add(t, forMode: .common)
+        clock = t
+
+        if P.launchAtLogin && Bundle.main.bundleURL.path.hasPrefix("/Applications/") && SMAppService.mainApp.status == .notRegistered {
+            syncLaunchAtLogin(true)
+        }
+        setupStatusItem()
+        hotKeys.start()
+        VeylitShortcuts.updateAppShortcutParameters()
+    }
+
+    // A manual launch sends "open application"; show settings the first time
+    // only when Veylit isn't set to start at login.
+    @objc private func handleOpenApplication(_ event: NSAppleEventDescriptor, withReplyEvent: NSAppleEventDescriptor) {
+        DispatchQueue.main.async {
+            guard let me = AppDelegate.shared, !me.showedWindowOnLaunch else { return }
+            me.showedWindowOnLaunch = true
+            if !P.launchAtLogin && !P.bool("onboarded", false) { P.set(true, "onboarded"); me.openSettings() }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { openSettings(); return true }
+    func applicationWillTerminate(_ notification: Notification) { MediaEngine.shared.stop(); Activities.shared.awake = false }
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
+                NSColor.black.set()
+                let pill = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 5.5, width: 15, height: 7), xRadius: 3.5, yRadius: 3.5)
+                pill.lineWidth = 1.4; pill.stroke()
+                NSBezierPath(ovalIn: NSRect(x: 10.6, y: 7.6, width: 2.8, height: 2.8)).fill()
+                return true
+            }
+            image.isTemplate = true
+            button.image = image
+            button.setAccessibilityLabel("Veylit")
+        }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, _ key: String = "") { let m = menu.addItem(withTitle: title, action: action, keyEquivalent: key); m.target = self }
+        add("Show Island", #selector(showIsland))
+        add("Quick Note", #selector(quickNote))
+        add("Start Focus (25 min)", #selector(startFocus))
+        add("Privacy Mode", #selector(togglePrivacy))
+        menu.addItem(.separator())
+        add("Settings…", #selector(openSettingsAction), ",")
+        menu.addItem(.separator())
+        add("Quit Veylit", #selector(quit), "q")
+        item.menu = menu
+        statusItem = item
+    }
+
+    @objc private func openSettingsAction() { openSettings() }
+
+    func openSettings(pane: SettingsPane? = nil) {
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Veylit"
+            w.titlebarAppearsTransparent = true
+            w.toolbarStyle = .unified
+            w.contentView = NSHostingView(rootView: SettingsRoot())
+            w.setContentSize(NSSize(width: 760, height: 540))
+            w.center()
+            w.isReleasedWhenClosed = false
+            w.setFrameAutosaveName("VeylitSettings")
+            settingsWindow = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func resetSettingsWindow() { settingsWindow?.close(); settingsWindow = nil }
+
+    func snapshotSettings(to path: String) {
+        guard let view = settingsWindow?.contentView?.superview ?? settingsWindow?.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme == "veylit" {
+            switch url.host {
+            case "timer": Activities.shared.start(); island?.open(.focus)
+            case "alarm": island?.open(.alerts)
+            case "notify": LiveCenter.shared.receive(url)
+            case "shelf": island?.open(.shelf)
+            case "note": island?.open(.note)
+            case "privacy": Activities.shared.privacy = true
+            case "settings": openSettings()
+            case "debug": if P.bool("debugURLs", false) { Debug.handle(url) }
+            default: island?.open(IslandModel.shared.tab)
+            }
+        }
+    }
+
+    @objc func showIsland() { island?.open(IslandModel.shared.tab) }
+    @objc func quickNote() { island?.open(.note) }
+    @objc func startFocus() { Activities.shared.start(); island?.open(.focus) }
+    @objc func togglePrivacy() { withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
+    @objc func quit() { NSApp.terminate(nil) }
+
+    func syncLaunchAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn't change Open at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        P.set(SMAppService.mainApp.status == .enabled, "launchAtLogin")
+    }
+}
+
+// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P)
+
+final class HotKeys {
+    private var handler: EventHandlerRef?
+    private var keys: [EventHotKeyRef] = []
+
+    private static func perform(_ id: UInt32) {
+        Task { @MainActor in
+            switch id {
+            case 1: IslandController.shared?.toggle()
+            case 2: IslandController.shared?.open(.note)
+            case 3: withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
+            default: break
+            }
+        }
+    }
+
+    func start() {
+        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var id = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+            HotKeys.perform(id.id)
+            return noErr
+        }, 1, &spec, nil, &handler)
+        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P))] {
+            var ref: EventHotKeyRef?
+            if RegisterEventHotKey(key, UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
+        }
+    }
+
+    deinit { for key in keys { UnregisterEventHotKey(key) }; if let handler { RemoveEventHandler(handler) } }
+}
+
+// MARK: - Developer helpers
+// Enable with: defaults write app.veylit.mac debugURLs -bool YES
+// Then e.g.  open "veylit://debug/demo"   or   open "veylit://debug/snapshot?path=/tmp/island.png&mode=expanded&tab=media"
+
+@MainActor
+enum Debug {
+    static func handle(_ url: URL) {
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func q(_ name: String) -> String? { items.first { $0.name == name }?.value }
+        let model = IslandModel.shared
+        if let tab = q("tab").flatMap(IslandTab.init(rawValue:)) { model.tab = tab }
+        if let hud = q("hud") {
+            model.showHUD(hud == "brightness" ? .brightness : (hud == "battery" ? .battery : .volume), value: Double(q("value") ?? "0.6") ?? 0.6, charging: true, seconds: 60)
+        }
+        switch q("mode") {
+        case "expanded": model.clearPeek(); model.mode = .expanded; model.pinned = true
+        case "peek": model.mode = .compact; model.showPeek(.track, seconds: 60)
+        case "compact": model.mode = .compact; model.clearPeek()
+        default: break
+        }
+        switch url.path {
+        case "/demo": demoMedia(playing: q("playing") != "0")
+        case "/clear": MediaModel.shared.active = false; MediaModel.shared.playing = false
+        case "/notice": LiveCenter.shared.post(title: q("title") ?? "Your export is ready", detail: q("detail") ?? "Sample alert", kind: q("kind") ?? "preview", notify: false)
+        case "/files":
+            let files = (q("paths") ?? "").split(separator: ",").map { URL(fileURLWithPath: String($0)) }
+            Activities.shared.files = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        case "/focus": Activities.shared.start(minutes: Int(q("minutes") ?? "25") ?? 25)
+        case "/endfocus": Activities.shared.reset()
+        case "/snapshot":
+            let path = q("path") ?? NSTemporaryDirectory() + "veylit-island.png"
+            DispatchQueue.main.asyncAfter(deadline: .now() + (Double(q("delay") ?? "0.9") ?? 0.9)) { IslandController.shared?.snapshot(to: path) }
+        case "/lock":
+            let path = q("path") ?? NSTemporaryDirectory() + "veylit-lock.png"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { LockCards.shared.snapshot(to: path) }
+        case "/settings":
+            if let pane = q("pane").flatMap(SettingsPane.init(rawValue:)) { SettingsRoot.initialPane = pane; AppDelegate.shared?.resetSettingsWindow() }
+            AppDelegate.shared?.openSettings()
+            if let path = q("path") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { AppDelegate.shared?.snapshotSettings(to: path) }
+            }
+        default: break
+        }
+    }
+
+    static func demoMedia(playing: Bool) {
+        let m = MediaModel.shared
+        let art = NSImage(size: NSSize(width: 300, height: 300), flipped: false) { rect in
+            NSGradient(colors: [NSColor(srgbRed: 0.98, green: 0.36, blue: 0.42, alpha: 1), NSColor(srgbRed: 0.42, green: 0.22, blue: 0.86, alpha: 1)])?.draw(in: rect, angle: -45)
+            NSColor.white.withAlphaComponent(0.85).setFill()
+            NSBezierPath(ovalIn: rect.insetBy(dx: 110, dy: 110)).fill()
+            return true
+        }
+        m.title = "Midnight City"; m.artist = "M83"; m.album = "Hurry Up, We're Dreaming"
+        m.bundleID = "com.apple.Music"; m.appName = "Music"
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music") { m.appIcon = NSWorkspace.shared.icon(forFile: url.path) }
+        m.artwork = art
+        if let accent = art.islandAccent() { m.accentNS = accent; m.accent = Color(nsColor: accent) }
+        m.duration = 244; m.elapsedBase = 62; m.stamp = Date(); m.rate = playing ? 1 : 0
+        m.active = true; m.playing = playing; m.trackKey = "demo"
+    }
+}
