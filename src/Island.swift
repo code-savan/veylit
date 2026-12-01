@@ -344,14 +344,31 @@ final class IslandController {
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
         let bounds = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height)
         let me = ProcessInfo.processInfo.processIdentifier
-        var fs = false
+        var coveredTop = false       // an app's windows fill the very top of this display
+        var coveredFully = false     // one window fills the whole display
+        var menuBarShowing = false   // the system menu bar is on this display
         for w in windows {
-            guard (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value != me,
-                  let raw = w[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: raw as CFDictionary) else { continue }
-            if abs(frame.minX - bounds.minX) < 2 && abs(frame.minY - bounds.minY) < 2 && frame.width >= bounds.width - 2 && frame.height >= bounds.height - 2 { fs = true; break }
+            guard let raw = w[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: raw as CFDictionary),
+                  frame.intersects(bounds) else { continue }
+            let layer = (w[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+            let owner = w[kCGWindowOwnerName as String] as? String ?? ""
+            if owner == "Window Server" && (w[kCGWindowName as String] as? String) == "Menubar" && frame.height > 0 && frame.minY <= bounds.minY + 1 {
+                menuBarShowing = true
+            }
+            guard layer == 0, (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value != me else { continue }
+            let spansWidth = abs(frame.minX - bounds.minX) < 2 && frame.width >= bounds.width - 2
+            if spansWidth && abs(frame.minY - bounds.minY) < 2 {
+                coveredTop = true
+                if frame.height >= bounds.height - 2 { coveredFully = true }
+            }
         }
+        // A full-screen Space hides the menu bar, and the app's windows reach the top
+        // edge. (Chrome, for one, draws its full-screen tab strip as separate windows,
+        // so no single window covers the whole display.) If the person hides the menu
+        // bar all the time, only trust a window that truly fills the screen.
+        let alwaysHidesMenuBar = UserDefaults(suiteName: UserDefaults.globalDomain)?.bool(forKey: "_HIHideMenuBar") ?? false
+        let fs = coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
         fullscreen = fs
         // Never hide it out from under the pointer.
         setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside)
@@ -367,6 +384,8 @@ final class IslandController {
     }
 
     // MARK: debug snapshots (developer builds: `defaults write app.veylit.mac debugURLs -bool YES`)
+
+    var debugState: String { "fullscreen=\(fullscreen) hidden=\(hiddenForFullscreen) alpha=\(panel.alphaValue) inside=\(inside)" }
 
     func snapshot(to path: String) {
         host.layoutSubtreeIfNeeded()

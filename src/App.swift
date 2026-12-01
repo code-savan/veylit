@@ -251,6 +251,11 @@ enum Debug {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ClipboardController.shared.snapshot(to: path) }
             }
         case "/hideclips": ClipboardController.shared.hide()
+        case "/state":
+            let path = q("path") ?? NSTemporaryDirectory() + "veylit-state.txt"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                try? (IslandController.shared?.debugState ?? "no island").write(toFile: path, atomically: true, encoding: .utf8)
+            }
         case "/focus": Activities.shared.start(minutes: Int(q("minutes") ?? "25") ?? 25)
         case "/endfocus": Activities.shared.reset()
         case "/snapshot":
