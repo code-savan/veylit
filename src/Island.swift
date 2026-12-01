@@ -130,15 +130,16 @@ final class IslandController {
     /// The island's rect in screen coordinates (using its target size, so hit
     /// testing responds immediately rather than waiting for the animation).
     private var pillRect: CGRect {
-        let size = model.targetSize
-        return CGRect(x: centerX - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height)
+        let size = model.targetSize, top = model.topInset
+        return CGRect(x: centerX - size.width / 2, y: screen.frame.maxY - top - size.height, width: size.width, height: size.height)
     }
 
     private func localPillRect() -> CGRect {
-        let size = model.targetSize
+        let size = model.targetSize, top = model.topInset
         let x = (canvas.width - size.width) / 2
-        let y = host.isFlipped ? 0 : canvas.height - size.height
-        return CGRect(x: x, y: y, width: size.width, height: size.height).insetBy(dx: -4, dy: -4)
+        let y = host.isFlipped ? top : canvas.height - top - size.height
+        // Include the strip above a floating island so the pointer can travel up into it.
+        return CGRect(x: x, y: host.isFlipped ? 0 : y, width: size.width, height: size.height + top).insetBy(dx: -4, dy: -4)
     }
 
     // MARK: pointer
@@ -153,7 +154,8 @@ final class IslandController {
     private func pointerMoved() {
         guard !locked else { return }
         let p = NSEvent.mouseLocation
-        let rect = pillRect.insetBy(dx: -4, dy: -4)
+        var rect = pillRect.insetBy(dx: -4, dy: -4)
+        rect.size.height += model.topInset   // the gap above a floating island counts as inside
         // The top pixel row counts as inside so a fling to the top edge always finds the island.
         let atTopEdge = p.y >= screen.frame.maxY - 2 && abs(p.x - centerX) <= rect.width / 2
         let nowInside = rect.contains(p) || atTopEdge
@@ -213,6 +215,11 @@ final class IslandController {
         guard !locked else { return }
         expandWork?.cancel(); collapseWork?.cancel()
         if model.mode != .expanded {
+            // Open on whatever matters right now, unless the person just picked a tab.
+            if !model.userChoseTab {
+                let tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)
+                if model.tab != tab { model.tab = tab }
+            }
             model.clearPeek()
             LiveCenter.shared.dismissVisible()
             withAnimation(Motion.pick(Motion.grow)) { model.mode = .expanded }
@@ -225,8 +232,9 @@ final class IslandController {
 
     func open(_ tab: IslandTab, pinned: Bool = true) {
         model.tab = tab
+        model.userChoseTab = true
         expand(pinned: pinned)
-        if pinned && (tab == .note || tab == .focus || tab == .alerts) { panel.makeKey() }
+        if pinned && (tab == .note || tab == .focus || tab == .today) { panel.makeKey() }
     }
 
     func toggle() { model.mode == .expanded ? collapse() : open(model.tab) }
@@ -239,6 +247,7 @@ final class IslandController {
             model.mode = .compact
             model.pinned = false
         }
+        model.userChoseTab = false
         suppressHoverUntil = Date().addingTimeInterval(0.5)
         if wasKey {
             // Hand keyboard focus back to whatever the person was using.
@@ -254,7 +263,7 @@ final class IslandController {
 
     private func scroll(_ event: NSEvent) {
         guard P.gestures, event.momentumPhase.isEmpty else { return }
-        if model.mode == .expanded && (model.tab == .note || model.tab == .shelf || model.tab == .alerts) { return }
+        if model.mode == .expanded && (model.tab == .note || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
         if event.phase == .began || event.phase == .mayBegin { scrollX = 0; scrollY = 0; scrollConsumed = false }
         if event.phase == .ended || event.phase == .cancelled {
             withAnimation(Motion.pick(Motion.smooth)) { model.nudge = 0 }

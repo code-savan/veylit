@@ -19,7 +19,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.0</string>
+	<string>2.1.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -32,7 +32,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>200</string>
+	<string>210</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -43,6 +43,8 @@
 	<string>dynamic,island,notch,media,controls,hud,interface</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Veylit shows what's playing and lets you control it from the island.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Veylit shows your AirPods and other Bluetooth devices, with their battery, when they connect.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Veylit shows your next meeting in the island, with a one-click Join button.</string>
 	<key>NSHighResolutionCapable</key>

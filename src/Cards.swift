@@ -9,6 +9,21 @@ private func clock(_ seconds: Double) -> String {
     return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60)
 }
 
+/// A soft rounded "well" that groups related content inside a card.
+struct Well<Content: View>: View {
+    var padding: CGFloat = Space.m
+    @ViewBuilder var content: () -> Content
+    @State private var hover = false
+    var body: some View {
+        content()
+            .padding(.horizontal, padding).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(hover ? 0.075 : 0.05)))
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.15), value: hover)
+    }
+}
+
 // MARK: - Now Playing
 
 struct MediaCard: View {
@@ -19,57 +34,73 @@ struct MediaCard: View {
                       detail: "Play something in Music, Spotify, Podcasts or your browser.",
                       actionTitle: media.error == nil ? nil : "Reconnect", action: { MediaEngine.shared.retry() })
         } else {
-            VStack(spacing: 9) {
-                HStack(alignment: .center, spacing: 14) {
+            VStack(spacing: 10) {
+                HStack(alignment: .center, spacing: Space.l) {
                     Button { media.openApp() } label: {
-                        ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 66, radius: 14)
+                        ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 76, radius: 16, glow: true)
                     }
-                    .buttonStyle(PressScaleStyle())
+                    .buttonStyle(HoverLiftStyle())
                     .help("Open \(media.appName)")
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(media.displayTitle).font(.system(size: 14.5, weight: .semibold)).lineLimit(1)
-                            Spacer(minLength: 6)
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                            Text(media.displayTitle).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                            Spacer(minLength: 4)
                             Waveform(playing: media.playing, color: media.accent).frame(width: 18, height: 14)
                         }
                         Text(media.displayArtist).font(.system(size: 12.5)).foregroundStyle(Ink.secondary).lineLimit(1)
                         Spacer(minLength: 4)
                         TransportRow()
                     }
-                    .frame(height: 66)
+                    .frame(height: 76)
                 }
                 ScrubberRow()
                 VolumeRow()
             }
-            .contentTransition(.opacity)
         }
+    }
+}
+
+/// Lifts slightly on hover and dips on press — for artwork and tiles.
+struct HoverLiftStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { HoverLiftBody(configuration: configuration) }
+}
+private struct HoverLiftBody: View {
+    let configuration: ButtonStyleConfiguration
+    @State private var hover = false
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : (hover ? 1.035 : 1))
+            .shadow(color: .black.opacity(hover ? 0.35 : 0), radius: 8, y: 4)
+            .animation(Motion.snappy, value: configuration.isPressed)
+            .animation(Motion.snappy, value: hover)
+            .onHover { hover = $0 }
     }
 }
 
 private struct TransportRow: View {
     var body: some View {
         let media = MediaModel.shared
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             Button { media.supportsSkip15 ? media.scrub(to: max(0, media.elapsed() - 15)) : MediaEngine.shared.previous() } label: {
                 Image(systemName: media.supportsSkip15 ? "gobackward.15" : "backward.fill").font(.system(size: 14, weight: .semibold))
             }
-            .buttonStyle(IconButtonStyle(size: 30)).disabled(!media.canSkip)
+            .buttonStyle(IconButtonStyle(size: 32)).disabled(!media.canSkip)
             .accessibilityLabel(media.supportsSkip15 ? "Back 15 seconds" : "Previous")
             Button { MediaEngine.shared.toggle(); haptic() } label: {
-                Image(systemName: media.playing ? "pause.fill" : "play.fill").font(.system(size: 19, weight: .semibold))
+                Image(systemName: media.playing ? "pause.fill" : "play.fill").font(.system(size: 20, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace.offUp))
             }
-            .buttonStyle(IconButtonStyle(size: 34))
+            .buttonStyle(IconButtonStyle(size: 38))
             .keyboardShortcut(.space, modifiers: [])
             .accessibilityLabel(media.playing ? "Pause" : "Play")
             Button { media.supportsSkip15 ? media.scrub(to: min(media.duration, media.elapsed() + 15)) : MediaEngine.shared.next() } label: {
                 Image(systemName: media.supportsSkip15 ? "goforward.15" : "forward.fill").font(.system(size: 14, weight: .semibold))
             }
-            .buttonStyle(IconButtonStyle(size: 30)).disabled(!media.canSkip)
+            .buttonStyle(IconButtonStyle(size: 32)).disabled(!media.canSkip)
             .accessibilityLabel(media.supportsSkip15 ? "Forward 15 seconds" : "Next")
             Spacer(minLength: 0)
         }
-        .padding(.leading, -6)
+        .padding(.leading, -7)
     }
 }
 
@@ -80,7 +111,7 @@ private struct ScrubberRow: View {
         if media.duration > 0 {
             TimelineView(.animation(minimumInterval: 0.5, paused: !media.playing || scrubbing != nil)) { ctx in
                 let elapsed = scrubbing ?? media.elapsed(at: ctx.date)
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     Text(clock(elapsed)).frame(width: 38, alignment: .leading)
                     CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
                                   onChange: { scrubbing = $0 * media.duration },
@@ -102,38 +133,187 @@ private struct ScrubberRow: View {
 private struct VolumeRow: View {
     var body: some View {
         let system = SystemModel.shared
-        HStack(spacing: 9) {
+        HStack(spacing: 10) {
             Button { SystemMonitor.shared.toggleMute() } label: {
                 Image(systemName: system.muted || system.volume < 0.001 ? "speaker.slash.fill" : "speaker.wave.1.fill")
                     .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.secondary)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(IconButtonStyle(size: 22))
+            .buttonStyle(IconButtonStyle(size: 24))
             .disabled(!system.muteSupported && !system.volumeSupported)
             .accessibilityLabel(system.muted ? "Unmute" : "Mute")
             CapsuleSlider(value: Double(system.volume), tint: Color.white.opacity(0.85), label: "Output volume",
                           onChange: { SystemMonitor.shared.setVolume(Float($0)) })
                 .disabled(!system.volumeSupported)
                 .opacity(system.volumeSupported ? 1 : 0.4)
-            HStack(spacing: 4) {
-                Image(systemName: outputSymbol(system.deviceName)).font(.system(size: 10, weight: .semibold))
+            OutputPicker()
+        }
+        .padding(.leading, -6)
+    }
+}
+
+/// The current output, and a menu to switch — like the Sound menu in Control Center.
+private struct OutputPicker: View {
+    var body: some View {
+        let system = SystemModel.shared
+        let current = system.outputs.first { $0.id == system.deviceID }
+        Menu {
+            ForEach(system.outputs) { out in
+                Button {
+                    Audio.setDefaultOutput(out.id); haptic()
+                } label: {
+                    if out.id == system.deviceID { Label(out.name, systemImage: "checkmark") } else { Text(out.name) }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: current?.symbol ?? "hifispeaker.fill").font(.system(size: 10, weight: .semibold))
                 Text(system.deviceName).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Ink.quaternary)
             }
             .font(.system(size: 10.5, weight: .medium)).foregroundStyle(Ink.tertiary)
-            .frame(maxWidth: 130, alignment: .trailing)
-            .help(system.audioError ?? "Output: \(system.deviceName)")
+            .padding(.horizontal, 9).frame(height: 22)
+            .background(Capsule().fill(Ink.fill))
         }
-        .padding(.leading, -5)
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .frame(maxWidth: 160, alignment: .trailing)
+        .help("Choose where sound plays")
     }
-    private func outputSymbol(_ name: String) -> String {
-        let n = name.lowercased()
-        if n.contains("airpods max") { return "airpodsmax" }
-        if n.contains("airpods pro") { return "airpodspro" }
-        if n.contains("airpods") { return "airpods" }
-        if n.contains("headphone") || n.contains("beats") { return "headphones" }
-        if n.contains("display") || n.contains("hdmi") || n.contains("tv") { return "tv" }
-        if n.contains("airplay") || n.contains("homepod") { return "homepod.fill" }
-        return "hifispeaker.fill"
+}
+
+// MARK: - Today (meetings, live activities, alarms, alerts)
+
+enum TodayLayout {
+    @MainActor static var height: CGFloat {
+        let live = LiveCenter.shared, cal = CalendarModel.shared
+        var h: CGFloat = 0
+        let activities = min(2, live.activities.count)
+        h += CGFloat(activities) * 52
+        h += cal.title != nil ? 68 : 46
+        h += 46                                    // alarm row
+        if !live.notices.isEmpty { h += 30 }       // latest alert line
+        let rows = activities + 2 + (live.notices.isEmpty ? 0 : 1)
+        return min(240, h + CGFloat(max(0, rows - 1)) * 6)
+    }
+}
+
+struct TodayCard: View {
+    var body: some View {
+        let live = LiveCenter.shared
+        VStack(spacing: 6) {
+            ForEach(live.activities.prefix(2)) { a in
+                Well { ActivityRow(activity: a) }.frame(height: 52)
+            }
+            MeetingRow()
+            AlarmRow()
+            if let latest = live.notices.first {
+                HStack(spacing: 8) {
+                    Image(systemName: latest.symbol).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(latest.tint).frame(width: 16)
+                    Text(latest.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text(latest.detail).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(latest.date, style: .time).font(.system(size: 10.5)).foregroundStyle(Ink.quaternary)
+                    Button { withAnimation(Motion.smooth) { live.notices.removeAll() } } label: { Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)) }
+                        .buttonStyle(IconButtonStyle(size: 18)).help("Clear alerts")
+                }
+                .padding(.horizontal, 6).frame(height: 30)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct MeetingRow: View {
+    var body: some View {
+        let cal = CalendarModel.shared
+        if let title = cal.title, let start = cal.start {
+            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                let live = start <= ctx.date
+                Well {
+                    HStack(spacing: Space.m) {
+                        RoundedRectangle(cornerRadius: 2).fill(cal.color).frame(width: 4, height: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(live ? "NOW · \(countdown(start, cal.end, now: ctx.date)) left" : "UP NEXT · in \(countdown(start, cal.end, now: ctx.date))")
+                                .font(.system(size: 9.5, weight: .bold)).tracking(0.5).foregroundStyle(cal.color)
+                            Text(title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
+                            Text(range(start, cal.end)).font(.system(size: 11)).foregroundStyle(Ink.tertiary).lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        if let join = cal.joinURL {
+                            Button { NSWorkspace.shared.open(join) } label: { Label("Join", systemImage: "video.fill") }
+                                .buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
+                        } else {
+                            Button { if let url = URL(string: "ical://date/\(Int(start.timeIntervalSinceReferenceDate))") { NSWorkspace.shared.open(url) } } label: {
+                                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold))
+                            }
+                            .buttonStyle(IconButtonStyle(size: 26, filled: true)).help("Open in Calendar")
+                        }
+                    }
+                }
+                .frame(height: 68)
+            }
+        } else {
+            Well {
+                HStack(spacing: Space.m) {
+                    Image(systemName: cal.connected ? "calendar.badge.checkmark" : "calendar").font(.system(size: 14, weight: .medium)).foregroundStyle(Ink.secondary).frame(width: 22)
+                    Text(cal.connected ? "No more meetings this week" : (cal.denied ? "Calendar access is off" : "See your next meeting here"))
+                        .font(.system(size: 12.5, weight: .medium)).foregroundStyle(cal.connected ? Ink.secondary : Ink.primary)
+                    Spacer()
+                    if !cal.connected {
+                        Button(cal.denied ? "Settings" : "Connect") {
+                            if cal.denied, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(url) }
+                            else { CalendarEngine.shared.connect() }
+                        }.buttonStyle(ChipButtonStyle())
+                    }
+                }
+            }
+            .frame(height: 46)
+        }
+    }
+
+    private func range(_ start: Date, _ end: Date?) -> String {
+        let s = start.formatted(date: Calendar.current.isDateInToday(start) ? .omitted : .abbreviated, time: .shortened)
+        guard let end else { return s }
+        return s + " – " + end.formatted(date: .omitted, time: .shortened)
+    }
+
+    private func countdown(_ start: Date, _ end: Date?, now: Date) -> String {
+        let target = start > now ? start : (end ?? start)
+        let minutes = max(0, Int(ceil(target.timeIntervalSince(now) / 60)))
+        if minutes >= 1440 { return "\(minutes / 1440)d" }
+        if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
+        return "\(minutes)m"
+    }
+}
+
+private struct AlarmRow: View {
+    @State private var time = Calendar.current.date(bySettingHour: 7, minute: 0, second: 0, of: Date()) ?? Date()
+    var body: some View {
+        let live = LiveCenter.shared
+        Well {
+            HStack(spacing: Space.m) {
+                Image(systemName: live.alarmRinging ? "alarm.waves.left.and.right.fill" : "alarm.fill")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.alarm).frame(width: 22)
+                    .symbolEffect(.pulse, options: .repeating, isActive: live.alarmRinging)
+                if live.alarmRinging {
+                    Text("Time's up").font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Button("Snooze") { live.snooze() }.buttonStyle(ChipButtonStyle())
+                    Button("Stop") { live.stopAlarm() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.alarm))
+                } else if let date = live.alarmDate {
+                    Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                    Text(date, style: .relative).font(.system(size: 11)).foregroundStyle(Ink.tertiary)
+                    Spacer()
+                    Button("Cancel") { live.stopAlarm() }.buttonStyle(ChipButtonStyle())
+                } else {
+                    Text("Alarm").font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.secondary)
+                    Spacer()
+                    DatePicker("Alarm time", selection: $time, displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.field).controlSize(.small).fixedSize()
+                    Button("Set") { live.setAlarm(LiveCenter.nextAlarm(time: time)); haptic() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.alarm))
+                }
+            }
+        }
+        .frame(height: 46)
     }
 }
 
@@ -144,7 +324,7 @@ struct FocusCard: View {
     var body: some View {
         let a = Activities.shared
         if a.completed {
-            HStack(spacing: 16) {
+            HStack(spacing: Space.l) {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: 40)).foregroundStyle(Ink.focus)
                     .symbolEffect(.bounce, value: a.completed)
                 VStack(alignment: .leading, spacing: 3) {
@@ -152,17 +332,15 @@ struct FocusCard: View {
                     Text("Nice work. Take a short break.").font(.system(size: 12)).foregroundStyle(Ink.secondary)
                 }
                 Spacer()
-                VStack(spacing: 6) {
-                    Button("Again") { a.start(minutes: max(1, Int(a.total / 60))) }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
-                    Button("Done") { withAnimation(Motion.smooth) { a.reset() } }.buttonStyle(ChipButtonStyle())
-                }
+                Button("Again") { a.start(minutes: max(1, Int(a.total / 60))) }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
+                Button("Done") { withAnimation(Motion.smooth) { a.reset() } }.buttonStyle(ChipButtonStyle())
             }
             .frame(maxHeight: .infinity)
         } else if a.hasTimer {
-            HStack(spacing: 18) {
+            HStack(spacing: Space.xl) {
                 ZStack {
                     ProgressRing(progress: a.progress, tint: a.paused > 0 ? Ink.secondary : Ink.focus, lineWidth: 6)
-                    Text(a.timerText).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text(a.timerText).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                 }
                 .frame(width: 92, height: 92)
@@ -171,45 +349,44 @@ struct FocusCard: View {
                     Text(a.paused > 0 ? "\(Int(ceil(a.remaining / 60))) min left" : "Ends at \(a.endsAt.formatted(date: .omitted, time: .shortened))")
                         .font(.system(size: 12)).foregroundStyle(Ink.secondary)
                     Spacer(minLength: 6)
-                    HStack(spacing: 6) {
+                    HStack(spacing: Space.s) {
                         Button { a.togglePause() } label: { Image(systemName: a.paused > 0 ? "play.fill" : "pause.fill").font(.system(size: 13, weight: .semibold)) }
                             .buttonStyle(IconButtonStyle(size: 32, filled: true)).accessibilityLabel(a.paused > 0 ? "Resume" : "Pause")
                         Button("+5 min") { a.extend() }.buttonStyle(ChipButtonStyle())
                         Button("End") { withAnimation(Motion.smooth) { a.reset() } }.buttonStyle(ChipButtonStyle())
                         Spacer()
-                        Toggle(isOn: Binding(get: { a.awake }, set: { a.awake = $0 })) {
-                            Image(systemName: "cup.and.saucer.fill").font(.system(size: 11))
-                        }
-                        .toggleStyle(.button).buttonStyle(IconButtonStyle(size: 28, filled: a.awake))
-                        .foregroundStyle(a.awake ? Ink.focus : Ink.secondary)
-                        .help(a.awake ? "Keeping your Mac awake" : "Keep Mac awake during the session")
+                        Button { a.awake.toggle() } label: { Image(systemName: a.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 11.5)) }
+                            .buttonStyle(IconButtonStyle(size: 30, filled: a.awake))
+                            .foregroundStyle(a.awake ? Ink.focus : Ink.secondary)
+                            .help(a.awake ? "Keeping your Mac awake" : "Keep Mac awake during the session")
                     }
                 }
                 .frame(height: 92)
             }
             .frame(maxHeight: .infinity)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Start a focus session").font(.system(size: 15, weight: .semibold))
-                        Text("Veylit keeps the time in your menu bar.").font(.system(size: 12)).foregroundStyle(Ink.secondary)
+            VStack(alignment: .leading, spacing: Space.m) {
+                HStack(spacing: Space.m) {
+                    Image(systemName: "timer").font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.focus)
+                        .frame(width: 34, height: 34).background(Circle().fill(Ink.focus.opacity(0.15)))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Start a focus session").font(.system(size: 14, weight: .semibold))
+                        Text("The time stays in your menu bar.").font(.system(size: 11.5)).foregroundStyle(Ink.secondary)
                     }
                     Spacer()
-                    Image(systemName: "timer").font(.system(size: 22, weight: .medium)).foregroundStyle(Ink.focus)
                 }
-                HStack(spacing: 7) {
+                HStack(spacing: 6) {
                     ForEach([15, 25, 50], id: \.self) { m in
                         Button("\(m) min") { withAnimation(Motion.smooth) { a.start(minutes: m) }; haptic() }.buttonStyle(ChipButtonStyle())
                     }
                     Spacer(minLength: 4)
                     HStack(spacing: 0) {
-                        Button { custom = max(1, custom - 5) } label: { Image(systemName: "minus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 24))
+                        Button { custom = max(1, custom - 5) } label: { Image(systemName: "minus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 26))
                         Text("\(custom)").font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().frame(width: 30)
                             .contentTransition(.numericText())
-                        Button { custom = min(180, custom + 5) } label: { Image(systemName: "plus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 24))
+                        Button { custom = min(180, custom + 5) } label: { Image(systemName: "plus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 26))
                     }
-                    .padding(.horizontal, 2).background(Capsule().fill(Ink.fill))
+                    .background(Capsule().fill(Ink.fill))
                     .animation(Motion.snappy, value: custom)
                     Button("Start") { withAnimation(Motion.smooth) { a.start(minutes: custom) }; haptic() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
                 }
@@ -228,31 +405,33 @@ struct ShelfCard: View {
         if a.files.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 22)).foregroundStyle(Ink.secondary)
+                    .symbolEffect(.bounce, value: IslandModel.shared.dropTargeted)
                 Text("Drop files on the island").font(.system(size: 13.5, weight: .semibold))
-                Text("They stay where they are — the shelf keeps a shortcut for dragging, previewing or AirDrop.")
-                    .font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).multilineTextAlignment(.center).frame(maxWidth: 300)
+                Text("They stay where they are. The shelf keeps a shortcut for dragging, previewing or AirDrop.")
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).multilineTextAlignment(.center).frame(maxWidth: 320)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(IslandModel.shared.dropTargeted ? 0.5 : 0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Color.white.opacity(IslandModel.shared.dropTargeted ? 0.5 : 0.14), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(IslandModel.shared.dropTargeted ? 0.06 : 0.02)))
+            .padding(.bottom, 2)
         } else {
-            VStack(spacing: 8) {
+            VStack(spacing: Space.s) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.s) {
                         ForEach(a.files, id: \.self) { url in
                             FileTile(url: url, hovered: hovered == url)
                                 .onHover { hovered = $0 ? url : (hovered == url ? nil : hovered) }
                                 .transition(.scale(scale: 0.6).combined(with: .opacity))
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 3)
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: Space.s) {
                     Text(a.shelfMessage.isEmpty ? "\(a.files.count) item\(a.files.count == 1 ? "" : "s") · drag out to use" : a.shelfMessage)
                         .font(.system(size: 11)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.tertiary : Ink.alarm)
                     Spacer()
-                    Button { a.airDrop(a.files) } label: { Label("AirDrop", systemImage: "airplayaudio").labelStyle(.titleOnly) }
-                        .buttonStyle(ChipButtonStyle())
+                    Button { a.airDrop(a.files) } label: { Label("AirDrop", systemImage: "airplayaudio") }.buttonStyle(ChipButtonStyle())
                     Button("Clear") { withAnimation(Motion.morph) { a.files.removeAll() } }.buttonStyle(ChipButtonStyle())
                 }
             }
@@ -270,7 +449,7 @@ private struct FileTile: View {
                 .foregroundStyle(Ink.secondary).frame(width: 68, height: 26, alignment: .top)
         }
         .padding(6)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hovered ? Ink.fillHover : Ink.fill))
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hovered ? Ink.fillHover : Ink.fill))
         .overlay(alignment: .topTrailing) {
             if hovered {
                 Button { Activities.shared.remove(url) } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
@@ -278,7 +457,7 @@ private struct FileTile: View {
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .scaleEffect(hovered ? 1.03 : 1)
+        .scaleEffect(hovered ? 1.04 : 1)
         .animation(Motion.snappy, value: hovered)
         .onTapGesture(count: 2) { NSWorkspace.shared.open(url) }
         .onTapGesture { Activities.shared.preview(url) }
@@ -301,24 +480,25 @@ struct NoteCard: View {
     @FocusState private var focused: Bool
     var body: some View {
         let a = Activities.shared
-        VStack(spacing: 8) {
+        VStack(spacing: Space.s) {
             ZStack(alignment: .topLeading) {
                 if a.note.isEmpty {
                     Text("A thought, a task, a little reminder…").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
-                        .padding(.horizontal, 13).padding(.vertical, 10).allowsHitTesting(false)
+                        .padding(.horizontal, 14).padding(.vertical, 11).allowsHitTesting(false)
                 }
                 TextEditor(text: Binding(get: { a.note }, set: { a.note = $0 }))
                     .focused($focused)
                     .font(.system(size: 13))
                     .scrollContentBackground(.hidden)
-                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .padding(.horizontal, 9).padding(.vertical, 7)
                     .accessibilityLabel("Quick note")
             }
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.fill))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(focused ? 0.18 : 0), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(focused ? 0.07 : 0.05)))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(focused ? 0.16 : 0), lineWidth: 1))
+            .animation(.easeOut(duration: 0.15), value: focused)
             .onTapGesture { IslandController.shared?.panel.makeKey(); focused = true }
             .onAppear { if IslandController.shared?.panel.isKeyWindow == true { focused = true } }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.s) {
                 Toggle("Show first line in the island", isOn: Binding(get: { a.taskPinned }, set: { v in withAnimation(Motion.morph) { a.taskPinned = v } }))
                     .toggleStyle(.switch).controlSize(.mini).font(.system(size: 11)).foregroundStyle(Ink.secondary)
                     .disabled(a.task.isEmpty)
@@ -326,134 +506,8 @@ struct NoteCard: View {
                 Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(a.note, forType: .string); haptic() } label: {
                     Image(systemName: "doc.on.doc").font(.system(size: 10.5, weight: .semibold))
                 }
-                .buttonStyle(IconButtonStyle(size: 22)).help("Copy note").disabled(a.note.isEmpty)
+                .buttonStyle(IconButtonStyle(size: 24)).help("Copy note").disabled(a.note.isEmpty)
                 Text("Saved").font(.system(size: 10.5)).foregroundStyle(Ink.quaternary)
-            }
-        }
-    }
-}
-
-// MARK: - Up Next
-
-struct CalendarCard: View {
-    var body: some View {
-        let cal = CalendarModel.shared
-        if let title = cal.title, let start = cal.start {
-            TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                let live = start <= ctx.date
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top, spacing: 12) {
-                        RoundedRectangle(cornerRadius: 2).fill(cal.color).frame(width: 4).frame(maxHeight: 56)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(live ? "NOW" : "UP NEXT").font(.system(size: 10, weight: .bold)).tracking(0.6).foregroundStyle(cal.color)
-                            Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(2)
-                            Text(rangeText(start, cal.end) + (cal.location.map { $0.isEmpty ? "" : " · " + $0 } ?? ""))
-                                .font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(countdown(start, cal.end, now: ctx.date)).font(.system(size: 20, weight: .semibold, design: .rounded)).monospacedDigit()
-                            Text(live ? "left" : "to go").font(.system(size: 10.5)).foregroundStyle(Ink.tertiary)
-                        }
-                    }
-                    if live, let end = cal.end, end > start {
-                        ProgressView(value: min(1, max(0, ctx.date.timeIntervalSince(start) / end.timeIntervalSince(start)))).tint(cal.color).controlSize(.small)
-                    }
-                    HStack(spacing: 7) {
-                        if let join = cal.joinURL {
-                            Button { NSWorkspace.shared.open(join) } label: { Label("Join call", systemImage: "video.fill") }
-                                .buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
-                        }
-                        Button("Open in Calendar") {
-                            if let url = URL(string: "ical://date/\(Int(start.timeIntervalSinceReferenceDate))") { NSWorkspace.shared.open(url) }
-                        }.buttonStyle(ChipButtonStyle())
-                        Spacer()
-                    }
-                }
-                .frame(maxHeight: .infinity)
-            }
-        } else if !cal.connected {
-            EmptyCard(symbol: "calendar", title: cal.denied ? "Calendar access is off" : "See what's next",
-                      detail: cal.denied ? "Allow Veylit under Privacy & Security → Calendars." : "Connect your calendars to see your next meeting and join it in one click.",
-                      actionTitle: cal.denied ? "Open Settings" : "Connect",
-                      action: {
-                          if cal.denied, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") { NSWorkspace.shared.open(url) }
-                          else { CalendarEngine.shared.connect() }
-                      })
-        } else {
-            EmptyCard(symbol: "calendar.badge.checkmark", title: "A clear runway", detail: cal.status)
-        }
-    }
-
-    private func rangeText(_ start: Date, _ end: Date?) -> String {
-        let s = start.formatted(date: Calendar.current.isDateInToday(start) ? .omitted : .abbreviated, time: .shortened)
-        guard let end else { return s }
-        return s + " – " + end.formatted(date: .omitted, time: .shortened)
-    }
-
-    private func countdown(_ start: Date, _ end: Date?, now: Date) -> String {
-        let target = start > now ? start : (end ?? start)
-        let minutes = max(0, Int(ceil(target.timeIntervalSince(now) / 60)))
-        if minutes >= 1440 { return "\(minutes / 1440)d" }
-        if minutes >= 60 { return "\(minutes / 60)h \(minutes % 60)m" }
-        return "\(minutes)m"
-    }
-}
-
-// MARK: - Alerts
-
-struct AlertsCard: View {
-    @State private var time = Date().addingTimeInterval(3600)
-    var body: some View {
-        let live = LiveCenter.shared
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: live.alarmRinging ? "alarm.waves.left.and.right.fill" : "alarm.fill")
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(Ink.alarm)
-                    .frame(width: 32, height: 32).background(Circle().fill(Ink.alarm.opacity(0.16)))
-                    .symbolEffect(.pulse, options: .repeating, isActive: live.alarmRinging)
-                if live.alarmRinging {
-                    Text("Time's up").font(.system(size: 15, weight: .semibold))
-                    Spacer()
-                    Button("Snooze 5 min") { live.snooze() }.buttonStyle(ChipButtonStyle())
-                    Button("Stop") { live.stopAlarm() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.alarm))
-                } else if let date = live.alarmDate {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: 15, weight: .semibold)).monospacedDigit()
-                        Text(date, style: .relative).font(.system(size: 11)).foregroundStyle(Ink.tertiary)
-                    }
-                    Spacer()
-                    Button("Cancel") { live.stopAlarm() }.buttonStyle(ChipButtonStyle())
-                } else {
-                    DatePicker("Alarm", selection: $time, displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.field).controlSize(.small)
-                    Spacer()
-                    Button("Set alarm") { live.setAlarm(LiveCenter.nextAlarm(time: time)); haptic() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.alarm))
-                }
-            }
-            Rectangle().fill(Ink.hairline).frame(height: 1)
-            if live.notices.isEmpty {
-                HStack(spacing: 8) {
-                    Image(systemName: "bell.slash").foregroundStyle(Ink.tertiary)
-                    Text("Quiet for now. Timers, meetings and alerts show up here.").font(.system(size: 12)).foregroundStyle(Ink.tertiary)
-                }
-                .frame(maxHeight: .infinity)
-            } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 6) {
-                        ForEach(live.notices.prefix(6)) { item in
-                            HStack(spacing: 9) {
-                                Image(systemName: item.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(item.tint).frame(width: 18)
-                                Text(item.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                                Text(item.detail).font(.system(size: 11.5)).foregroundStyle(Ink.tertiary).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(item.date, style: .time).font(.system(size: 10.5)).foregroundStyle(Ink.quaternary)
-                            }
-                        }
-                    }
-                }
-                .overlay(alignment: .bottomTrailing) {
-                    Button("Clear") { withAnimation(Motion.smooth) { live.notices.removeAll() } }.buttonStyle(ChipButtonStyle()).opacity(0.9)
-                }
             }
         }
     }

@@ -21,6 +21,7 @@ struct LiveNotice: Identifiable, Equatable {
         case "calendar": return "calendar"
         case "battery": return "battery.25percent"
         case "notification": return "app.badge.fill"
+        case "clipboard": return "doc.on.clipboard.fill"
         default: return "bell.fill"
         }
     }
@@ -48,6 +49,9 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
     var alarmRinging = false
     var permission = "Notifications are off until you turn them on."
     var bridgeStatus = "Mirrors visible banners only. Needs Accessibility permission."
+    /// Ongoing activities: iPhone Live Activities macOS shows in the menu bar,
+    /// and ones pushed by Shortcuts automations (veylit://activity).
+    var activities: [LiveActivity] = []
 
     @ObservationIgnored private var visibleWork: DispatchWorkItem?
     @ObservationIgnored private var lastEventID: String?
@@ -73,6 +77,42 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
         RunLoop.main.add(t, forMode: .common)
         bannerTimer = t
         if let date = alarmDate, date > Date() { scheduleAlarmNotification(date) }
+        IPhoneActivityBridge.shared.start()
+    }
+
+    // MARK: live activities
+
+    func upsertActivity(_ activity: LiveActivity, announce: Bool = true) {
+        if let i = activities.firstIndex(where: { $0.id == activity.id }) {
+            if activities[i] != activity { activities[i] = activity }
+        } else {
+            withAnimation(Motion.pick(Motion.morph)) { activities.insert(activity, at: 0) }
+            if announce { IslandModel.shared.showPeek(.activity, seconds: 3.6) }
+        }
+    }
+
+    func endActivity(_ id: String) {
+        guard activities.contains(where: { $0.id == id }) else { return }
+        withAnimation(Motion.pick(Motion.morph)) { activities.removeAll { $0.id == id } }
+    }
+
+    /// veylit://activity?id=…&app=…&title=…&detail=…&progress=0.4&symbol=car.fill (and &end=1 to finish)
+    func receiveActivity(_ url: URL) {
+        guard P.bool("allowLocalAlerts", false),
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return }
+        func q(_ n: String) -> String? { items.first { $0.name == n }?.value }
+        let id = q("id") ?? q("app") ?? "shortcut"
+        if q("end") == "1" { endActivity(id); return }
+        guard let title = q("title"), !title.isEmpty else { return }
+        upsertActivity(LiveActivity(id: id, app: q("app") ?? "Shortcuts", symbol: q("symbol") ?? "bolt.fill", title: String(title.prefix(80)),
+                                    detail: String((q("detail") ?? "").prefix(60)), progress: q("progress").flatMap(Double.init).map { max(0, min(1, $0)) },
+                                    source: .shortcut))
+    }
+
+    /// Drops Shortcuts activities nobody has updated for two hours.
+    private func expireActivities() {
+        let stale = activities.filter { $0.source == .shortcut && Date().timeIntervalSince($0.updated) > 7200 }
+        for a in stale { endActivity(a.id) }
     }
 
     func refreshPermission() {
@@ -158,7 +198,7 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
         let low = sys.hasBattery && sys.batteryLevel <= 20 && !sys.plugged
         if low && !lastBatteryLow { post(title: "Battery at \(sys.batteryLevel)%", detail: "Connect power when it suits you.", kind: "battery") }
         lastBatteryLow = low
-        if now.timeIntervalSince(lastPermissionRefresh) > 60 { lastPermissionRefresh = now; refreshPermission() }
+        if now.timeIntervalSince(lastPermissionRefresh) > 60 { lastPermissionRefresh = now; refreshPermission(); expireActivities() }
     }
 
     func receive(_ url: URL) {
@@ -173,7 +213,7 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
         completionHandler([.banner, .list])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        Task { @MainActor in IslandController.shared?.open(.alerts); completionHandler() }
+        Task { @MainActor in IslandController.shared?.open(.today); completionHandler() }
     }
 
     func requestBannerAccess() {

@@ -284,9 +284,15 @@ final class SystemMonitor {
     }
 
     func refreshAudio() {
-        let value = Audio.snapshot(Audio.defaultOutputDevice())
+        let defaultDevice = Audio.defaultOutputDevice()
+        let value = Audio.snapshot(defaultDevice)
         let model = SystemModel.shared
         let deviceChanged = model.deviceName != value.name
+        if let defaultDevice, model.deviceID != defaultDevice { model.deviceID = defaultDevice }
+        if deviceChanged || model.outputs.isEmpty {
+            let outputs = Audio.outputDevices()
+            if model.outputs != outputs { model.outputs = outputs }
+        }
         let muteChanged = model.muted != value.muted
         if deviceChanged { model.deviceName = value.name }
         if model.volumeSupported != value.supported { model.volumeSupported = value.supported }
@@ -304,9 +310,16 @@ final class SystemMonitor {
 
     func brightnessTick() {
         guard let b = MediaEngine.shared.brightness() else { return }
-        guard abs(b - lastBrightness) > 0.0005 else { return }
+        let delta = abs(b - lastBrightness)
+        guard delta > 0.0005 else { return }
         SystemModel.shared.brightness = b
-        if lastBrightness >= 0, settled, P.hudBrightness { IslandModel.shared.showHUD(.brightness, value: Double(b)) }
+        // A brightness key moves the level by ~6% at once; auto-brightness drifts
+        // in tiny steps. Only the former should show the HUD (once it's showing,
+        // follow every change so the bar tracks smoothly).
+        let showing = IslandModel.shared.hud == .brightness
+        if lastBrightness >= 0, settled, P.hudBrightness, showing || delta > 0.04 {
+            IslandModel.shared.showHUD(.brightness, value: Double(b))
+        }
         lastBrightness = b
     }
 

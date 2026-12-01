@@ -6,15 +6,17 @@ import SwiftUI
 import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, island, media, activities, alerts, lockScreen, about
+    case general, island, media, today, devices, clipboard, privacy, lockScreen, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: return "General"
         case .island: return "Island"
-        case .media: return "Media & HUDs"
-        case .activities: return "Activities"
-        case .alerts: return "Alerts"
+        case .media: return "Now Playing"
+        case .today: return "Today & Alerts"
+        case .devices: return "Devices"
+        case .clipboard: return "Clipboard"
+        case .privacy: return "Privacy"
         case .lockScreen: return "Lock Screen"
         case .about: return "About"
         }
@@ -23,9 +25,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape.fill"
         case .island: return "capsule.fill"
-        case .media: return "play.circle.fill"
-        case .activities: return "square.grid.2x2.fill"
-        case .alerts: return "bell.badge.fill"
+        case .media: return "play.fill"
+        case .today: return "calendar"
+        case .devices: return "headphones"
+        case .clipboard: return "doc.on.clipboard.fill"
+        case .privacy: return "hand.raised.fill"
         case .lockScreen: return "lock.fill"
         case .about: return "info.circle.fill"
         }
@@ -33,11 +37,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var tint: Color {
         switch self {
         case .general: return .gray
-        case .island: return .black
+        case .island: return Color(white: 0.15)
         case .media: return .pink
-        case .activities: return .blue
-        case .alerts: return .red
-        case .lockScreen: return .indigo
+        case .today: return .red
+        case .devices: return .blue
+        case .clipboard: return .orange
+        case .privacy: return .indigo
+        case .lockScreen: return .purple
         case .about: return .gray
         }
     }
@@ -48,53 +54,82 @@ struct SettingsRoot: View {
     @State private var pane: SettingsPane? = SettingsRoot.initialPane
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: $pane) { item in
-                Label {
-                    Text(item.title)
-                } icon: {
-                    Image(systemName: item.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(item.tint.gradient))
-                }
-                .tag(item)
+            List(selection: $pane) {
+                Section { ForEach([SettingsPane.general, .island]) { row($0) } }
+                Section { ForEach([SettingsPane.media, .today, .devices, .clipboard]) { row($0) } }
+                Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(200)
+            .navigationSplitViewColumnWidth(210)
         } detail: {
             Group {
                 switch pane ?? .general {
                 case .general: GeneralPane()
                 case .island: IslandPane()
                 case .media: MediaPane()
-                case .activities: ActivitiesPane()
-                case .alerts: AlertsPane()
+                case .today: TodayPane()
+                case .devices: DevicesPane()
+                case .clipboard: ClipboardPane()
+                case .privacy: PrivacyPane()
                 case .lockScreen: LockPane()
                 case .about: AboutPane()
                 }
             }
             .navigationTitle((pane ?? .general).title)
         }
-        .frame(minWidth: 720, minHeight: 500)
+        .frame(minWidth: 760, minHeight: 540)
+    }
+
+    private func row(_ item: SettingsPane) -> some View {
+        Label {
+            Text(item.title)
+        } icon: {
+            Image(systemName: item.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(item.tint.gradient))
+        }
+        .tag(item)
     }
 }
 
 private struct PaneHeader: View {
-    var symbol: String
-    var tint: Color
-    var title: String
+    var pane: SettingsPane
     var detail: String
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: symbol).font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(tint.gradient))
-            Text(title).font(.system(size: 17, weight: .bold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 360)
+            Image(systemName: pane.symbol).font(.system(size: 26, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(pane.tint.gradient))
+            Text(pane.title).font(.system(size: 17, weight: .bold))
+            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 6)
     }
 }
+
+private struct AccessibilityRow: View {
+    var reason: String
+    @State private var trusted = AXIsProcessTrusted()
+    var body: some View {
+        LabeledContent {
+            if trusted { Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            else {
+                Button("Allow…") {
+                    _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+                }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Accessibility")
+                Text(reason).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in trusted = AXIsProcessTrusted() }
+    }
+}
+
+// MARK: General
 
 private struct GeneralPane: View {
     @AppStorage("preferredDisplay") private var display = "automatic"
@@ -105,10 +140,10 @@ private struct GeneralPane: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 60, height: 60)
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 62, height: 62)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Veylit").font(.system(size: 20, weight: .bold))
-                        Text("The island for your Mac. Music, focus, files and what's next — right where you look.").font(.system(size: 12)).foregroundStyle(.secondary)
+                        Text("The island for your Mac. Music, focus, files and what's next, right where you look.").font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.vertical, 4)
@@ -131,40 +166,102 @@ private struct GeneralPane: View {
             }
             Section("Keyboard") {
                 LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }
+                LabeledContent("Clipboard history") { Text("⌃⌥V").monospaced() }
                 LabeledContent("Quick note") { Text("⌃⌥N").monospaced() }
                 LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
-                LabeledContent("Close") { Text("Esc").monospaced() }
             }
         }
         .formStyle(.grouped)
     }
 }
 
+// MARK: Island
+
 private struct IslandPane: View {
     @AppStorage("hoverExpand") private var hover = true
     @AppStorage("idleClock") private var clock = false
     @AppStorage("trackPeek") private var peek = true
     @AppStorage("gestures") private var gestures = true
+    @State private var style = P.style
     var body: some View {
         Form {
-            Section { PaneHeader(symbol: "capsule.fill", tint: .black, title: "The island", detail: "Hover to open it, or click to keep it open. Two-finger swipe left or right to change songs, down to open, up to close.") }
+            Section("Style") {
+                HStack(spacing: 12) {
+                    ForEach(IslandStyle.allCases) { s in
+                        StyleOption(style: s, selected: style == s) {
+                            style = s
+                            IslandModel.shared.setStyle(s)
+                            IslandController.shared?.layout()
+                            IslandController.shared?.open(IslandModel.shared.tab, pinned: false)
+                        }
+                    }
+                }
+                .padding(.vertical, 6)
+            }
             Section("Behaviour") {
                 Toggle("Open when the pointer rests on it", isOn: $hover)
                 Toggle("Peek when a new song starts", isOn: $peek)
-                Toggle("Swipe gestures", isOn: $gestures)
+                Toggle("Two-finger swipes (skip songs, open, close)", isOn: $gestures)
             }
             Section("Macs without a notch") {
-                Toggle("Show the time in the island when idle", isOn: $clock)
-                Text("On Macs without a notch Veylit draws a virtual one in the same place, so it always feels like part of the display.")
+                Toggle("Show the time when nothing's happening", isOn: $clock)
+                Text("Veylit draws a virtual notch in the same place, so it always feels like part of the display.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            Section {
-                Button("Show the island") { IslandController.shared?.open(.media) }
             }
         }
         .formStyle(.grouped)
     }
 }
+
+/// A small live drawing of each island style.
+private struct StyleOption: View {
+    let style: IslandStyle
+    let selected: Bool
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                ZStack(alignment: .top) {
+                    LinearGradient(colors: [Color(red: 0.35, green: 0.42, blue: 0.75), Color(red: 0.75, green: 0.45, blue: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Rectangle().fill(Color.white.opacity(0.25)).frame(height: 9)
+                    preview
+                }
+                .frame(width: 150, height: 86)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? Color.accentColor : Color.primary.opacity(hover ? 0.25 : 0.1), lineWidth: selected ? 2.5 : 1))
+                VStack(spacing: 1) {
+                    Text(style.title).font(.system(size: 12, weight: .semibold))
+                    Text(style.detail).font(.system(size: 10.5)).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(width: 150)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .scaleEffect(hover && !selected ? 1.02 : 1)
+        .animation(Motion.snappy, value: hover)
+    }
+
+    @ViewBuilder private var preview: some View {
+        switch style {
+        case .notch:
+            IslandShape(flare: 3, radius: 9).fill(Color.black).frame(width: 96, height: 30)
+                .overlay(alignment: .top) { HStack { Circle().fill(.pink).frame(width: 7, height: 7); Spacer(); Capsule().fill(.mint).frame(width: 9, height: 4) }.padding(.horizontal, 10).padding(.top, 4) }
+        case .glass:
+            IslandShape(flare: 3, radius: 12).fill(Color.black.opacity(0.45)).background(.ultraThinMaterial, in: IslandShape(flare: 3, radius: 12))
+                .overlay(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .center).clipShape(IslandShape(flare: 3, radius: 12)))
+                .frame(width: 110, height: 52)
+        case .floating:
+            Capsule().fill(Color.black.opacity(0.5)).background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 0.6))
+                .frame(width: 92, height: 14).padding(.top, 3)
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+        }
+    }
+}
+
+// MARK: Now Playing
 
 private struct MediaPane: View {
     @AppStorage("hudVolume") private var volume = true
@@ -172,12 +269,12 @@ private struct MediaPane: View {
     @AppStorage("hudBattery") private var battery = true
     var body: some View {
         Form {
-            Section { PaneHeader(symbol: "play.circle.fill", tint: .pink, title: "Now Playing", detail: "Works with Music, Spotify, Podcasts, browsers and most players. The island shows which app is playing.") }
-            Section("Status in the island") {
+            Section { PaneHeader(pane: .media, detail: "Works with Music, Spotify, Podcasts, browsers and most players. The island shows which app is playing.") }
+            Section("Show in the island") {
                 Toggle("Volume", isOn: $volume)
                 Toggle("Display brightness", isOn: $brightness)
                 Toggle("Charging", isOn: $battery)
-                Text("Veylit shows these alongside macOS's own indicators; it doesn't replace them.").font(.caption).foregroundStyle(.secondary)
+                Text("These appear alongside macOS's own indicators; Veylit doesn't replace them.").font(.caption).foregroundStyle(.secondary)
             }
             Section("Connection") {
                 LabeledContent("Status") { Text(MediaModel.shared.error ?? (MediaModel.shared.active ? "Playing from \(MediaModel.shared.appName)" : "Ready")).foregroundStyle(.secondary) }
@@ -188,13 +285,18 @@ private struct MediaPane: View {
     }
 }
 
-private struct ActivitiesPane: View {
+// MARK: Today & Alerts
+
+private struct TodayPane: View {
     @AppStorage("showCalendar") private var calendar = true
+    @AppStorage("mirrorBanners") private var mirror = false
+    @AppStorage("allowLocalAlerts") private var local = false
+    @AppStorage("iphoneActivities") private var iphone = true
     @AppStorage("clearShelf") private var clearShelf = true
     var body: some View {
-        let cal = CalendarModel.shared
+        let cal = CalendarModel.shared, live = LiveCenter.shared
         Form {
-            Section { PaneHeader(symbol: "square.grid.2x2.fill", tint: .blue, title: "Activities", detail: "Focus timer, Shelf, Quick Note and Up Next. Everything stays on this Mac.") }
+            Section { PaneHeader(pane: .today, detail: "Your next meeting with a one-click Join, alarms, iPhone Live Activities, and alerts that matter.") }
             Section("Up Next") {
                 Toggle("Show my next meeting", isOn: $calendar).onChange(of: calendar) { _, _ in CalendarEngine.shared.refresh() }
                 LabeledContent("Calendar") { Text(cal.status).foregroundStyle(.secondary).lineLimit(2) }
@@ -205,65 +307,139 @@ private struct ActivitiesPane: View {
                     }
                 }
             }
-            Section("Shelf") {
-                Toggle("Clear the shelf after an hour", isOn: $clearShelf)
-                Text("The shelf only keeps shortcuts. Your files never move.").font(.caption).foregroundStyle(.secondary)
+            Section {
+                Toggle("Show iPhone Live Activities", isOn: $iphone)
+                AccessibilityRow(reason: "Lets Veylit read the Live Activities macOS shows in the menu bar.")
+            } header: {
+                Text("iPhone Live Activities")
+            } footer: {
+                Text("Rides, deliveries, scores and timers from your iPhone appear in the island when macOS shows them on this Mac (iPhone Mirroring set up). Best effort — macOS has no public API for this.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .formStyle(.grouped)
-    }
-}
-
-private struct AlertsPane: View {
-    @AppStorage("mirrorBanners") private var mirror = false
-    @AppStorage("allowLocalAlerts") private var local = false
-    var body: some View {
-        let live = LiveCenter.shared
-        Form {
-            Section { PaneHeader(symbol: "bell.badge.fill", tint: .red, title: "Alerts", detail: "Alarms, finished focus sessions, meetings about to start and low battery appear in the island.") }
-            Section("Notifications") {
+            Section("Alerts") {
                 LabeledContent("macOS notifications") { Text(live.permission).foregroundStyle(.secondary).lineLimit(2) }
                 Button("Turn On Notifications…") { live.enableNotifications() }
-            }
-            Section("More sources") {
                 Toggle("Show other apps' banners in the island", isOn: $mirror)
-                if mirror {
-                    Text(live.bridgeStatus).font(.caption).foregroundStyle(.secondary)
-                    Button("Grant Accessibility Access…") { live.requestBannerAccess() }
+                if mirror { Text(live.bridgeStatus).font(.caption).foregroundStyle(.secondary) }
+                Toggle("Allow Shortcuts to post alerts and activities", isOn: $local)
+                if local {
+                    Text("veylit://notify?title=…&body=…   ·   veylit://activity?id=…&title=…&detail=…&progress=0.5").font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
-                Toggle("Allow alerts from Shortcuts (veylit://notify)", isOn: $local)
-            }
-            Section("Try it") {
                 HStack {
                     Button("Show a sample alert") { live.post(title: "Your export is ready", detail: "A sample alert from Veylit", kind: "preview", notify: false) }
                     Button("Ring an alarm in 10 seconds") { live.setAlarm(Date().addingTimeInterval(10)) }.disabled(live.alarmDate != nil || live.alarmRinging)
                 }
             }
+            Section("Shelf") {
+                Toggle("Clear the shelf after an hour", isOn: $clearShelf)
+            }
         }
         .formStyle(.grouped)
     }
 }
 
-private struct LockPane: View {
-    @AppStorage("lockCards") private var enabled = true
-    @AppStorage("lockTitles") private var titles = true
+// MARK: Devices
+
+private struct DevicesPane: View {
+    @AppStorage("bluetoothCards") private var enabled = true
+    var body: some View {
+        let model = DevicesModel.shared
+        Form {
+            Section { PaneHeader(pane: .devices, detail: "When AirPods or other Bluetooth devices connect, the island shows them with their battery. Click the battery in the island for all your devices.") }
+            Section {
+                Toggle("Show devices when they connect", isOn: $enabled).onChange(of: enabled) { _, v in if v { BluetoothEngine.shared.start() } }
+            }
+            Section("Connected") {
+                if model.connected.isEmpty { Text("Nothing connected right now.").foregroundStyle(.secondary) }
+                ForEach(model.connected) { d in
+                    LabeledContent {
+                        Text([d.left.map { "L \($0)%" }, d.right.map { "R \($0)%" }, d.caseLevel.map { "Case \($0)%" }, d.single.map { "\($0)%" }].compactMap { $0 }.joined(separator: "  ·  "))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    } label: { Label(d.name, systemImage: d.symbol) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Clipboard
+
+private struct ClipboardPane: View {
+    @AppStorage("clipboardHistory") private var enabled = true
     var body: some View {
         Form {
-            Section { PaneHeader(symbol: "lock.fill", tint: .indigo, title: "Lock Screen", detail: "See what's playing and control it without unlocking. When nothing is playing, you'll see your focus timer or alarm.") }
+            Section { PaneHeader(pane: .clipboard, detail: "Press ⌃⌥V for everything you've copied. Arrow keys to choose, Return to paste, type to search.") }
             Section {
-                Toggle("Show Veylit on the lock screen", isOn: $enabled).onChange(of: enabled) { _, _ in LockCards.shared.reconcile() }
-                Toggle("Show song titles", isOn: $titles).disabled(!enabled)
-                LabeledContent("Status") { Text(LockCards.shared.status).foregroundStyle(.secondary) }
-                Button("Preview on the desktop") { LockCards.shared.preview() }
+                Toggle("Keep clipboard history", isOn: $enabled)
+                Button("Open Clipboard History") { ClipboardController.shared.show() }
+                AccessibilityRow(reason: "Lets Veylit paste for you. Without it, clips are copied and you press ⌘V.")
             }
             Section {
-                Text("Uses a private macOS window layer, so a future macOS update could turn it off. Veylit never touches your password or sign-in.")
+                LabeledContent("Saved clips") { Text("\(ClipboardModel.shared.items.count)").foregroundStyle(.secondary) }
+                Button("Clear History…", role: .destructive) { ClipboardModel.shared.clear(keepPinned: true) }
+            } header: { Text("Your history") } footer: {
+                Text("Stored only on this Mac. Passwords from 1Password, Bitwarden, Passwords and anything marked private are never saved, and nothing is recorded while Privacy is on.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
     }
 }
+
+// MARK: Privacy
+
+private struct PrivacyPane: View {
+    @AppStorage("autoPrivacyShare") private var share = true
+    @AppStorage("autoPrivacyMirror") private var mirror = true
+    @AppStorage("autoPrivacyCamera") private var camera = false
+    var body: some View {
+        Form {
+            Section { PaneHeader(pane: .privacy, detail: "Privacy hides song titles, notes, meetings and alerts, and pauses clipboard history. Veylit can turn it on for you.") }
+            Section("Turn Privacy on automatically when") {
+                Toggle("My screen is being shared or watched", isOn: $share)
+                Toggle("I'm presenting (display mirroring)", isOn: $mirror)
+                Toggle("My camera is on", isOn: $camera)
+            }
+            Section {
+                LabeledContent("Right now") {
+                    Text(Activities.shared.privacy ? (PrivacyGuard.shared.reason.map { "On · \($0)" } ?? "On") : "Off").foregroundStyle(.secondary)
+                }
+                Button(Activities.shared.privacy ? "Turn Privacy Off" : "Turn Privacy On") {
+                    PrivacyGuard.shared.manualToggle(); withAnimation { Activities.shared.privacy.toggle() }
+                }
+            } footer: {
+                Text("Screen sharing is detected for macOS Screen Sharing and Zoom, Webex and Teams screen shares. Browser-based sharing may not be detected — use ⌃⌥P.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Lock Screen
+
+private struct LockPane: View {
+    @AppStorage("lockCards") private var enabled = true
+    @AppStorage("lockTitles") private var titles = true
+    var body: some View {
+        Form {
+            Section { PaneHeader(pane: .lockScreen, detail: "See what's playing and control it without unlocking. When nothing is playing, you'll see your focus timer or alarm.") }
+            Section {
+                Toggle("Show Veylit on the lock screen", isOn: $enabled).onChange(of: enabled) { _, _ in LockCards.shared.reconcile() }
+                Toggle("Show song titles", isOn: $titles).disabled(!enabled)
+                LabeledContent("Status") { Text(LockCards.shared.status).foregroundStyle(.secondary) }
+                Button("Preview on the desktop") { LockCards.shared.preview() }
+            } footer: {
+                Text("Uses a private macOS window layer, so a future update could turn it off. Veylit never touches your password or sign-in.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: About
 
 private struct AboutPane: View {
     var body: some View {
@@ -272,17 +448,19 @@ private struct AboutPane: View {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
                 .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
             Text("Veylit").font(.system(size: 28, weight: .bold))
-            Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0")").foregroundStyle(.secondary)
+            Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1")").foregroundStyle(.secondary)
             Text("A Dynamic Island for your Mac. Local, private and open source.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 4)
             HStack(spacing: 10) {
+                Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
+                Text("·").foregroundStyle(.tertiary)
                 Link("Media engine (BSD-3)", destination: URL(string: "https://github.com/ungive/mediaremote-adapter")!)
                 Text("·").foregroundStyle(.tertiary)
                 Link("SkyLightWindow (MIT)", destination: URL(string: "https://github.com/Lakr233/SkyLightWindow")!)
             }
             .font(.system(size: 11)).padding(.top, 8)
             Spacer()
-            Text("Veylit is MIT licensed. No accounts, no tracking, no servers.").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
+            Text("MIT licensed. No accounts, no tracking, no servers.").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

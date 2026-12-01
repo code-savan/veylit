@@ -1,9 +1,9 @@
-// The island itself: one black surface that morphs between three states.
+// The island itself: one surface that morphs between three states.
 //
 //   compact  — sits in the menu bar. Live activities sit in two "wings"
 //              either side of the (real or virtual) notch.
-//   peek     — grows a little to say something (new song, a notice), then
-//              settles back without being asked.
+//   peek     — grows a little to say something (new song, a device, a
+//              notice), then settles back without being asked.
 //   expanded — the full card, with tabs for each activity.
 
 import AppKit
@@ -20,13 +20,14 @@ struct IslandRoot: View {
 
 struct IslandView: View {
     @State private var targeted = false
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let model = IslandModel.shared
         let mode = model.displayMode
         let size = model.targetSize
-        let shape = IslandShape(flare: IslandModel.flare, radius: model.cornerRadius)
-        let anim = Motion.pick(mode == .expanded ? Motion.grow : (mode == .peek ? Motion.grow : Motion.shrink))
+        let shape = IslandShape(flare: model.flare, radius: model.cornerRadius)
+        let anim = Motion.pick(mode == .compact ? Motion.shrink : Motion.grow)
 
         ZStack(alignment: .top) {
             switch mode {
@@ -36,16 +37,16 @@ struct IslandView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
-        .background(shape.fill(Color.black))
+        .background { surface(shape, mode: mode) }
         .clipShape(shape)
-        .overlay(shape.stroke(Color.white.opacity(targeted ? 0.5 : 0.07), lineWidth: targeted ? 1.5 : 0.5).opacity(mode == .compact && !targeted ? 0 : 1))
-        .shadow(color: .black.opacity(mode == .compact ? 0 : 0.45), radius: mode == .compact ? 0 : 24, y: mode == .compact ? 0 : 10)
+        .overlay { rim(shape, mode: mode) }
+        .shadow(color: .black.opacity(shadowOpacity(mode)), radius: mode == .compact ? 8 : 26, y: mode == .compact ? 3 : 12)
         .scaleEffect(model.hovering && mode == .compact && !Motion.reduceMotion ? 1.06 : 1, anchor: .top)
         .offset(x: model.nudge)
+        .padding(.top, model.topInset)
         .contentShape(shape)
         .onTapGesture { if mode != .expanded { IslandController.shared?.expand(pinned: true) } }
         .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
-            model.tab = .shelf
             let ok = Activities.shared.accept(providers)
             IslandController.shared?.open(.shelf, pinned: false)
             return ok
@@ -56,9 +57,47 @@ struct IslandView: View {
         }
         .animation(anim, value: size)
         .animation(anim, value: mode)
+        .animation(anim, value: model.topInset)
         .animation(Motion.pick(Motion.snappy), value: model.hovering)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Veylit island")
+    }
+
+    private func shadowOpacity(_ mode: IslandMode) -> Double {
+        if mode != .compact { return 0.42 }
+        return IslandModel.shared.style == .floating ? 0.28 : 0
+    }
+
+    @ViewBuilder private func surface(_ shape: IslandShape, mode: IslandMode) -> some View {
+        let style = IslandModel.shared.style
+        if style == .notch || (style == .glass && mode == .compact) || reduceTransparency {
+            shape.fill(Color.black)
+        } else {
+            ZStack(alignment: .top) {
+                if #available(macOS 26, *) {
+                    Color.clear.glassEffect(.regular.tint(Color.black.opacity(mode == .compact ? 0.55 : 0.42)), in: shape)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(Color.black.opacity(mode == .compact ? 0.55 : 0.42))
+                }
+                // In the glass style the top stays black so it melts into the notch.
+                if style == .glass {
+                    LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: IslandModel.shared.geometry.barHeight + 18)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func rim(_ shape: IslandShape, mode: IslandMode) -> some View {
+        let style = IslandModel.shared.style
+        if targeted {
+            shape.stroke(Color.white.opacity(0.55), lineWidth: 1.5)
+        } else if style == .notch {
+            shape.stroke(Color.white.opacity(mode == .compact ? 0 : 0.07), lineWidth: 0.5)
+        } else if !(style == .glass && mode == .compact) {
+            shape.stroke(LinearGradient(colors: [Color.white.opacity(style == .glass ? 0.04 : 0.28), Color.white.opacity(0.1), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+        }
     }
 }
 
@@ -71,32 +110,34 @@ struct CompactContent: View {
         let wing = model.wing(for: kind)
         HStack(spacing: 0) {
             HStack(spacing: 0) { leading(kind); Spacer(minLength: 0) }
-                .padding(.leading, 9).frame(width: wing)
+                .padding(.leading, 10).frame(width: wing)
             center(kind).frame(width: model.geometry.baseWidth)
             HStack(spacing: 0) { Spacer(minLength: 0); trailing(kind) }
-                .padding(.trailing, 9).frame(width: wing)
+                .padding(.trailing, 10).frame(width: wing)
         }
-        .padding(.horizontal, IslandModel.flare)
-        .frame(height: model.geometry.barHeight)
+        .padding(.horizontal, model.flare)
+        .frame(height: model.targetSize.height)
         .foregroundStyle(Ink.primary)
         .clipped()
         .animation(Motion.pick(Motion.morph), value: kind)
     }
 
+    private var pop: AnyTransition { .scale(scale: 0.4).combined(with: .opacity) }
+
     @ViewBuilder private func leading(_ kind: CompactKind) -> some View {
         let media = MediaModel.shared
         switch kind {
         case .media:
-            AppIconView(icon: media.appIcon, fallback: media.artwork, size: 17)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+            AppIconView(icon: media.appIcon, fallback: media.artwork, size: 17).transition(pop)
         case .hud:
             Image(systemName: hudSymbol).font(.system(size: 12, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 20)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                .contentTransition(.symbolEffect(.replace)).frame(width: 20).transition(pop)
         case .timer:
-            ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+            ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14).transition(pop)
+        case .activity:
+            if let a = LiveCenter.shared.activities.first {
+                Image(systemName: a.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.focus).transition(pop)
+            }
         case .alarm:
             Image(systemName: "alarm.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.alarm)
                 .symbolEffect(.pulse, options: .repeating)
@@ -104,7 +145,11 @@ struct CompactContent: View {
             Image(systemName: "circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
         case .shelf:
             Image(systemName: "tray.full.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.secondary)
-        case .idle, .privacy:
+        case .privacy:
+            if IslandModel.shared.geometry.hasNotch {
+                Image(systemName: "eye.slash.fill").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.tertiary)
+            }
+        case .idle:
             EmptyView()
         }
     }
@@ -113,20 +158,24 @@ struct CompactContent: View {
         let model = IslandModel.shared
         switch kind {
         case .media:
-            Waveform(playing: MediaModel.shared.playing, color: MediaModel.shared.accent).frame(width: 16, height: 12)
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
+            Waveform(playing: MediaModel.shared.playing, color: MediaModel.shared.accent).frame(width: 16, height: 12).transition(pop)
         case .hud:
             if model.hud == .battery {
                 Text("\(Int(model.hudValue * 100))%").font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
                     .foregroundStyle(model.hudCharging ? Ink.focus : Ink.primary)
             } else {
-                HUDBar(value: model.hudValue).frame(width: 36, height: 4)
+                HUDBar(value: model.hudValue).frame(width: 34, height: 4)
             }
         case .timer:
             Text(Activities.shared.completed ? "Done" : Activities.shared.timerText)
                 .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Activities.shared.paused > 0 ? Ink.secondary : Ink.focus)
                 .contentTransition(.numericText(countsDown: true))
+        case .activity:
+            if let a = LiveCenter.shared.activities.first {
+                Text(a.shortValue).font(.system(size: 11.5, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
+                    .foregroundStyle(Ink.focus).contentTransition(.numericText())
+            }
         case .alarm:
             Waveform(playing: true, color: Ink.alarm, bars: 3).frame(width: 14, height: 12)
         case .task:
@@ -197,14 +246,17 @@ struct PeekContent: View {
     var body: some View {
         let model = IslandModel.shared
         VStack(spacing: 0) {
-            Color.clear.frame(height: model.geometry.barHeight)
+            if model.style != .floating { Color.clear.frame(height: model.geometry.barHeight) }
             Group {
-                if let notice = LiveCenter.shared.visible { NoticeRow(notice: notice) }
+                if model.peek == .privacy { PrivacyPeekRow() }
+                else if let notice = LiveCenter.shared.visible { NoticeRow(notice: notice) }
+                else if model.peek == .device { DevicePeekRow() }
+                else if model.peek == .activity, let a = LiveCenter.shared.activities.first { ActivityRow(activity: a, compact: true) }
                 else if model.peek == .shelf { ShelfPeekRow() }
                 else { TrackPeekRow() }
             }
-            .padding(.horizontal, 18 + IslandModel.flare)
-            .frame(height: 54)
+            .padding(.horizontal, Space.xl + model.flare)
+            .frame(height: 60)
         }
         .foregroundStyle(Ink.primary)
     }
@@ -213,8 +265,8 @@ struct PeekContent: View {
 private struct TrackPeekRow: View {
     var body: some View {
         let media = MediaModel.shared
-        HStack(spacing: 11) {
-            ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 34, radius: 8, badge: false)
+        HStack(spacing: Space.m) {
+            ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 38, radius: 9, badge: false, glow: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(media.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(media.displayArtist).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
@@ -228,9 +280,9 @@ private struct TrackPeekRow: View {
 private struct NoticeRow: View {
     let notice: LiveNotice
     var body: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: Space.m) {
             Image(systemName: notice.symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(notice.tint)
-                .frame(width: 32, height: 32).background(Circle().fill(notice.tint.opacity(0.18)))
+                .frame(width: 36, height: 36).background(Circle().fill(notice.tint.opacity(0.18)))
             VStack(alignment: .leading, spacing: 1) {
                 Text(notice.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(notice.detail).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
@@ -243,17 +295,64 @@ private struct NoticeRow: View {
     }
 }
 
+private struct PrivacyPeekRow: View {
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: "eye.slash.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.primary)
+                .frame(width: 36, height: 36).background(Circle().fill(Ink.fill))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(Activities.shared.privacy ? "Privacy on" : "Privacy off").font(.system(size: 13, weight: .semibold))
+                Text(PrivacyGuard.shared.reason.map { "\($0) · titles and notes hidden" } ?? "Titles and notes hidden")
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+            }
+            Spacer()
+        }
+    }
+}
+
 private struct ShelfPeekRow: View {
     var body: some View {
         let files = Activities.shared.files
-        HStack(spacing: 11) {
-            if let last = files.last { FileIcon(url: last, size: 30) }
+        HStack(spacing: Space.m) {
+            if let last = files.last { FileIcon(url: last, size: 32) }
             VStack(alignment: .leading, spacing: 1) {
                 Text("Added to Shelf").font(.system(size: 13, weight: .semibold))
                 Text(files.last?.lastPathComponent ?? "").font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer()
         }
+    }
+}
+
+struct ActivityRow: View {
+    let activity: LiveActivity
+    var compact = false
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: activity.symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.focus)
+                .frame(width: 36, height: 36).background(Circle().fill(Ink.focus.opacity(0.16)))
+                .overlay(alignment: .bottomTrailing) {
+                    if activity.source == .iphone {
+                        Image(systemName: "iphone").font(.system(size: 8, weight: .bold)).foregroundStyle(Ink.primary)
+                            .frame(width: 15, height: 15).background(Circle().fill(Color(white: 0.2))).offset(x: 3, y: 3)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(activity.app.uppercased()).font(.system(size: 9.5, weight: .bold)).tracking(0.5).foregroundStyle(Ink.tertiary)
+                Text(activity.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                if !activity.detail.isEmpty && !compact {
+                    Text(activity.detail).font(.system(size: 11.5)).foregroundStyle(Ink.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let p = activity.progress {
+                ProgressRing(progress: p, tint: Ink.focus, lineWidth: 3).frame(width: 24, height: 24)
+            } else {
+                Text(activity.shortValue).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Ink.focus)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if activity.source == .iphone { IPhoneActivityBridge.shared.openIPhoneMirroring() } }
     }
 }
 
@@ -264,11 +363,13 @@ struct ExpandedContent: View {
         let model = IslandModel.shared
         let g = model.geometry
         VStack(spacing: 0) {
-            if model.headerInBar {
-                IslandHeader().frame(height: max(g.barHeight, 34))
+            if model.style == .floating {
+                IslandHeader().frame(height: 44)
+            } else if model.headerInBar {
+                IslandHeader().frame(height: max(g.barHeight, 36))
             } else {
                 Color.clear.frame(height: g.barHeight)
-                IslandHeader().frame(height: 34)
+                IslandHeader().frame(height: 36)
             }
             ZStack {
                 card(model.tab)
@@ -278,84 +379,91 @@ struct ExpandedContent: View {
                         removal: .move(edge: model.tabForward ? .leading : .trailing).combined(with: .opacity)))
             }
             .frame(height: model.expandedContentHeight)
-            .padding(.top, 4)
+            .padding(.top, 6)
             .clipped()
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16 + IslandModel.flare)
-        .padding(.bottom, 2)
+        .padding(.horizontal, Space.card + model.flare)
         .foregroundStyle(Ink.primary)
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {
-        if Activities.shared.privacy && [.note, .calendar, .alerts].contains(tab) {
+        if Activities.shared.privacy && [.note, .today].contains(tab) {
             PrivateCard()
         } else {
             switch tab {
             case .media: MediaCard()
+            case .today: TodayCard()
             case .focus: FocusCard()
             case .shelf: ShelfCard()
             case .note: NoteCard()
-            case .calendar: CalendarCard()
-            case .alerts: AlertsCard()
+            case .devices: DevicesCard()
             }
         }
     }
 }
 
 struct IslandHeader: View {
-    @Namespace private var ns
     var body: some View {
         let model = IslandModel.shared
-        let system = SystemModel.shared
-        HStack(spacing: 2) {
-            ForEach(IslandTab.allCases) { tab in
-                TabButton(tab: tab, selected: model.tab == tab, namespace: ns)
-            }
-            Spacer(minLength: 8)
-            if system.hasBattery {
-                HStack(spacing: 4) {
-                    Text("\(system.batteryLevel)%").font(.system(size: 11, weight: .medium)).monospacedDigit()
-                    Image(systemName: system.batterySymbol).font(.system(size: 13)).symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(system.batteryLevel <= 20 && !system.plugged ? Color.red : (system.plugged ? Ink.focus : Ink.primary))
-                }
-                .foregroundStyle(Ink.secondary)
-                .padding(.trailing, 4)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel("Battery \(system.batteryLevel) percent")
-            }
+        HStack(spacing: 4) {
+            TabBar().layoutPriority(1)
+            Spacer(minLength: 6)
+            StatusButton(selected: model.tab == .devices)
             Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
                 Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 11, weight: .semibold))
                     .rotationEffect(.degrees(model.pinned ? 0 : 40))
+                    .foregroundStyle(model.pinned ? Ink.primary : Ink.secondary)
             }
-            .buttonStyle(IconButtonStyle(size: 24))
+            .buttonStyle(IconButtonStyle(size: 26))
             .help(model.pinned ? "Unpin" : "Keep open")
             Button { AppDelegate.shared?.openSettings() } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 11.5))
+                Image(systemName: "gearshape.fill").font(.system(size: 11.5)).foregroundStyle(Ink.secondary)
             }
-            .buttonStyle(IconButtonStyle(size: 24))
+            .buttonStyle(IconButtonStyle(size: 26))
             .help("Veylit Settings")
         }
     }
 }
 
-private struct TabButton: View {
+/// A segmented tab bar. The selected tab grows to show its name.
+private struct TabBar: View {
+    @Namespace private var ns
+    var body: some View {
+        let model = IslandModel.shared
+        HStack(spacing: 2) {
+            ForEach(IslandTab.bar) { tab in
+                TabPill(tab: tab, selected: model.tab == tab, namespace: ns)
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+    }
+}
+
+private struct TabPill: View {
     let tab: IslandTab
     let selected: Bool
     let namespace: Namespace.ID
     @State private var hover = false
     var body: some View {
         Button { IslandModel.shared.select(tab) } label: {
-            Image(systemName: tab.symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(selected ? Ink.primary : (hover ? Ink.secondary : Ink.tertiary))
-                .frame(width: 30, height: 24)
-                .background {
-                    if selected { Capsule().fill(Color.white.opacity(0.15)).matchedGeometryEffect(id: "tab", in: namespace) }
-                    else if hover { Capsule().fill(Color.white.opacity(0.06)) }
+            HStack(spacing: 5) {
+                Image(systemName: tab.symbol).font(.system(size: 11, weight: .semibold))
+                if selected {
+                    Text(tab.title).font(.system(size: 11.5, weight: .semibold)).lineLimit(1).fixedSize()
+                        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
                 }
-                .overlay(alignment: .topTrailing) { if badge { Circle().fill(badgeColor).frame(width: 5, height: 5).offset(x: -5, y: 4) } }
-                .contentShape(Capsule())
+            }
+            .foregroundStyle(selected ? Ink.primary : (hover ? Ink.secondary : Ink.tertiary))
+            .padding(.horizontal, selected ? 11 : 0)
+            .frame(minWidth: 28, minHeight: 24)
+            .background {
+                if selected { Capsule().fill(Color.white.opacity(0.16)).matchedGeometryEffect(id: "tab", in: namespace) }
+                else if hover { Capsule().fill(Color.white.opacity(0.06)) }
+            }
+            .overlay(alignment: .topTrailing) { if badge { Circle().fill(badgeColor).frame(width: 5, height: 5).offset(x: -3, y: 3) } }
+            .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
         .onHover { hover = $0 }
@@ -365,27 +473,64 @@ private struct TabButton: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private var badge: Bool {
+        guard !selected else { return false }
         switch tab {
-        case .focus: return Activities.shared.hasTimer && !selected
-        case .shelf: return !Activities.shared.files.isEmpty && !selected
-        case .alerts: return (LiveCenter.shared.alarmRinging || LiveCenter.shared.alarmDate != nil) && !selected
-        case .media: return MediaModel.shared.playing && !selected
+        case .focus: return Activities.shared.hasTimer
+        case .shelf: return !Activities.shared.files.isEmpty
+        case .today: return LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty || LiveCenter.shared.alarmDate != nil
+        case .media: return MediaModel.shared.playing
         default: return false
         }
     }
     private var badgeColor: Color {
         switch tab {
-        case .alerts: return Ink.alarm
+        case .today: return LiveCenter.shared.alarmRinging ? Ink.alarm : Ink.focus
         case .media: return MediaModel.shared.accent
         default: return Ink.focus
         }
     }
 }
 
+/// Battery and connected headphones; opens the Devices card.
+private struct StatusButton: View {
+    let selected: Bool
+    @State private var hover = false
+    var body: some View {
+        let sys = SystemModel.shared
+        let audio = DevicesModel.shared.connectedAudio
+        Button { IslandModel.shared.select(selected ? .media : .devices) } label: {
+            HStack(spacing: 6) {
+                if let audio {
+                    Image(systemName: audio.symbol).font(.system(size: 11, weight: .semibold))
+                        .help(audio.name + (audio.lowest.map { " · \($0)%" } ?? ""))
+                    if sys.hasBattery { Rectangle().fill(Color.white.opacity(0.15)).frame(width: 1, height: 10) }
+                }
+                if sys.hasBattery {
+                    Text("\(sys.batteryLevel)%").monospacedDigit()
+                    Image(systemName: sys.batterySymbol).font(.system(size: 12)).symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(sys.batteryLevel <= 20 && !sys.plugged ? Color.red : (sys.plugged ? Ink.focus : Ink.secondary))
+                } else if audio == nil {
+                    Image(systemName: "headphones").font(.system(size: 11, weight: .semibold))
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(selected ? Ink.primary : Ink.secondary)
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(Capsule().fill(Color.white.opacity(selected ? 0.16 : (hover ? 0.09 : 0.05))))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(PressScaleStyle())
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.14), value: hover)
+        .help("Devices and battery")
+        .accessibilityLabel("Devices and battery")
+    }
+}
+
 struct PressScaleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.9 : 1)
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
             .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
@@ -412,27 +557,37 @@ struct ArtworkView: View {
     var size: CGFloat
     var radius: CGFloat = 12
     var badge = true
+    var glow = false
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
-            Group {
-                if let image {
-                    Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
-                } else {
-                    ZStack {
-                        LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                        if let appIcon { Image(nsImage: appIcon).resizable().frame(width: size * 0.55, height: size * 0.55) }
-                        else { Image(systemName: "music.note").font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(Ink.tertiary) }
+            art
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.1), lineWidth: 0.5))
+                .background {
+                    // The artwork's own colours bleed softly behind it, like Apple Music.
+                    if glow, let image {
+                        Image(nsImage: image).resizable().scaledToFill().frame(width: size, height: size)
+                            .blur(radius: size * 0.32).opacity(0.55).offset(y: size * 0.08)
                     }
                 }
-            }
-            .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5))
             if badge, image != nil, let appIcon {
                 Image(nsImage: appIcon).resizable().interpolation(.high)
                     .frame(width: size * 0.36, height: size * 0.36)
                     .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     .offset(x: size * 0.1, y: size * 0.1)
+            }
+        }
+    }
+
+    @ViewBuilder private var art: some View {
+        if let image {
+            Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+        } else {
+            ZStack {
+                LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                if let appIcon { Image(nsImage: appIcon).resizable().frame(width: size * 0.55, height: size * 0.55) }
+                else { Image(systemName: "music.note").font(.system(size: size * 0.36, weight: .semibold)).foregroundStyle(Ink.tertiary) }
             }
         }
     }
@@ -450,8 +605,8 @@ struct PrivateCard: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "eye.slash.fill").font(.system(size: 20)).foregroundStyle(Ink.tertiary)
-            Text("Hidden while Privacy is on").font(.system(size: 13, weight: .semibold))
-            Button("Show") { withAnimation(Motion.smooth) { Activities.shared.privacy = false } }.buttonStyle(ChipButtonStyle())
+            Text(PrivacyGuard.shared.reason.map { "Hidden during \($0.lowercased())" } ?? "Hidden while Privacy is on").font(.system(size: 13, weight: .semibold))
+            Button("Show") { PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy = false } }.buttonStyle(ChipButtonStyle())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -464,9 +619,9 @@ struct EmptyCard: View {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.l) {
             Image(systemName: symbol).font(.system(size: 22, weight: .medium)).foregroundStyle(Ink.secondary)
-                .frame(width: 52, height: 52).background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Ink.fill))
+                .frame(width: 52, height: 52).background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(Ink.fill))
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.system(size: 14, weight: .semibold))
                 Text(detail).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)

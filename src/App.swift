@@ -29,6 +29,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
+        if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
+        ClipboardModel.shared.start()
+        PrivacyGuard.shared.start()
 
         // One gentle 1 Hz clock for timers and alarms. Views that show live
         // time use their own TimelineViews, so this never redraws the island.
@@ -80,9 +83,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, _ key: String = "") { let m = menu.addItem(withTitle: title, action: action, keyEquivalent: key); m.target = self }
         add("Show Island", #selector(showIsland))
+        add("Clipboard History", #selector(showClipboard))
         add("Quick Note", #selector(quickNote))
         add("Start Focus (25 min)", #selector(startFocus))
         add("Privacy Mode", #selector(togglePrivacy))
+        for (i, shortcut) in ["⌃⌥Space", "⌃⌥V", "⌃⌥N", "", "⌃⌥P"].enumerated() where !shortcut.isEmpty {
+            // Show the global shortcuts as hints beside each item.
+            let attributed = NSMutableAttributedString(string: menu.items[i].title + "  ")
+            attributed.append(NSAttributedString(string: shortcut, attributes: [.foregroundColor: NSColor.tertiaryLabelColor]))
+            menu.items[i].attributedTitle = attributed
+        }
         menu.addItem(.separator())
         add("Settings…", #selector(openSettingsAction), ",")
         menu.addItem(.separator())
@@ -124,11 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls where url.scheme == "veylit" {
             switch url.host {
             case "timer": Activities.shared.start(); island?.open(.focus)
-            case "alarm": island?.open(.alerts)
+            case "alarm": island?.open(.today)
             case "notify": LiveCenter.shared.receive(url)
+            case "activity": LiveCenter.shared.receiveActivity(url)
+            case "clipboard": ClipboardController.shared.show()
             case "shelf": island?.open(.shelf)
             case "note": island?.open(.note)
-            case "privacy": Activities.shared.privacy = true
+            case "privacy": PrivacyGuard.shared.manualToggle(); Activities.shared.privacy = true
             case "settings": openSettings()
             case "debug": if P.bool("debugURLs", false) { Debug.handle(url) }
             default: island?.open(IslandModel.shared.tab)
@@ -139,7 +151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showIsland() { island?.open(IslandModel.shared.tab) }
     @objc func quickNote() { island?.open(.note) }
     @objc func startFocus() { Activities.shared.start(); island?.open(.focus) }
-    @objc func togglePrivacy() { withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
+    @objc func togglePrivacy() { PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
+    @objc func showClipboard() { ClipboardController.shared.toggle() }
     @objc func quit() { NSApp.terminate(nil) }
 
     func syncLaunchAtLogin(_ on: Bool) {
@@ -166,7 +179,8 @@ final class HotKeys {
             switch id {
             case 1: IslandController.shared?.toggle()
             case 2: IslandController.shared?.open(.note)
-            case 3: withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
+            case 3: PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() }
+            case 4: ClipboardController.shared.toggle()
             default: break
             }
         }
@@ -180,7 +194,7 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
-        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P))] {
+        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V))] {
             var ref: EventHotKeyRef?
             if RegisterEventHotKey(key, UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
         }
@@ -199,7 +213,8 @@ enum Debug {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func q(_ name: String) -> String? { items.first { $0.name == name }?.value }
         let model = IslandModel.shared
-        if let tab = q("tab").flatMap(IslandTab.init(rawValue:)) { model.tab = tab }
+        if let tab = q("tab").flatMap(IslandTab.init(rawValue:)) { model.tab = tab; model.userChoseTab = true }
+        if let style = q("style").flatMap(IslandStyle.init(rawValue:)) { model.setStyle(style); IslandController.shared?.layout() }
         if let hud = q("hud") {
             model.showHUD(hud == "brightness" ? .brightness : (hud == "battery" ? .battery : .volume), value: Double(q("value") ?? "0.6") ?? 0.6, charging: true, seconds: 60)
         }
@@ -216,6 +231,25 @@ enum Debug {
         case "/files":
             let files = (q("paths") ?? "").split(separator: ",").map { URL(fileURLWithPath: String($0)) }
             Activities.shared.files = files.filter { FileManager.default.fileExists(atPath: $0.path) }
+        case "/activity":
+            LiveCenter.shared.upsertActivity(LiveActivity(id: "demo", app: q("app") ?? "Uber", symbol: q("symbol") ?? "car.fill",
+                                                          title: q("title") ?? "Tunde is arriving", detail: q("detail") ?? "Toyota Corolla · 4 min away",
+                                                          progress: q("progress").flatMap(Double.init), source: .iphone))
+        case "/endactivity": LiveCenter.shared.endActivity("demo")
+        case "/device":
+            let d = BTDevice(id: "demo", name: q("name") ?? "Eric's AirPods Pro", kind: .airpodsPro, connected: true, single: nil, left: 82, right: 76, caseLevel: 54)
+            DevicesModel.shared.lastConnected = d
+            if !DevicesModel.shared.devices.contains(where: { $0.id == "demo" }) { DevicesModel.shared.devices.insert(d, at: 0) }
+            if q("peek") != "0" { model.showPeek(.device, seconds: 60) }
+        case "/privacy":
+            withAnimation { Activities.shared.privacy = q("on") != "0" }
+            if q("on") != "0" { model.showPeek(.privacy, seconds: 60) }
+        case "/clips":
+            ClipboardController.shared.show()
+            if let path = q("path") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ClipboardController.shared.snapshot(to: path) }
+            }
+        case "/hideclips": ClipboardController.shared.hide()
         case "/focus": Activities.shared.start(minutes: Int(q("minutes") ?? "25") ?? 25)
         case "/endfocus": Activities.shared.reset()
         case "/snapshot":

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.1.0
+
+**New**
+- **AirPods & Bluetooth:** a connect peek with left/right/case battery rings; a Devices card (click
+  the battery in the island) with every device's battery and one-click connect/disconnect.
+- **Clipboard history:** ⌃⌥V opens a floating glass tray, separate from the island. Cards for text,
+  links, colours, images and files with the source app's icon; search, filters, pins, ⌘1–9 quick
+  paste, ↩ to paste into the app you were using. Password managers and concealed items are skipped.
+- **Automatic privacy:** turns on during screen sharing, presenting, or (optional) when the camera
+  is on, and turns off afterwards. Also pauses clipboard history.
+- **iPhone Live Activities:** mirrors the activities macOS shows from your iPhone, plus
+  `veylit://activity` for Shortcuts. Shown in the compact island, a peek, and the Today card.
+- **Island styles:** Notch, Liquid Glass, and Floating, with live previews in Settings.
+- **Output picker:** switch where sound plays from Now Playing.
+
+**Design**
+- Fewer, clearer tabs: Now Playing, Today, Focus, Shelf, Note. Up Next and Alerts are now **Today**.
+- The selected tab shows its name; a status button shows battery and connected headphones.
+- The island opens on what matters right now (meeting soon, ride arriving, song playing).
+- A spacing grid across every card; content sits in soft "wells" that respond to hover.
+- Artwork glow on Now Playing, hover lift on artwork and shelf tiles.
+- Settings reorganised into grouped sections with new Devices, Clipboard and Privacy panes.
+
+**Fixed**
+- Auto-brightness no longer triggers the brightness HUD; only the brightness keys do.
+
 ## 2.0.0: the redesign
 
 A rebuild of the interface and the engine underneath it.

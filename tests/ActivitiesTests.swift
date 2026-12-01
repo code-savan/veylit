@@ -72,7 +72,7 @@ func runTests() {
     island.mode = .compact; island.clearPeek()
     check(island.compactKind == .idle, "idle when nothing is happening")
     let idle = island.targetSize
-    check(idle.height == 24 && idle.width == 184 + IslandModel.flare * 2, "idle island is a virtual notch flush with the menu bar")
+    check(idle.height == 24 && idle.width == 180 + IslandModel.shared.flare * 2, "idle island is a virtual notch flush with the menu bar")
     model.start(minutes: 5)
     check(island.compactKind == .timer && island.targetSize.width > idle.width, "a running timer widens the island")
     model.privacy = true
@@ -83,14 +83,38 @@ func runTests() {
     check(island.displayMode == .expanded && island.targetSize.height > 100, "expanded card has room for content")
     island.mode = .compact
     island.geometry = IslandGeometry(hasNotch: true, notchWidth: 200, barHeight: 32)
-    check(island.targetSize.width == 200 + IslandModel.flare * 2 && island.targetSize.height == 32, "on a notched Mac the island matches the notch")
+    check(island.targetSize.width == 200 + IslandModel.shared.flare * 2 && island.targetSize.height == 32, "on a notched Mac the island matches the notch")
 
     // Meeting links
     check(CalendarEngine.meetingURL(in: ["Join: https://us02web.zoom.us/j/123456"])?.host == "us02web.zoom.us", "finds Zoom links")
     check(CalendarEngine.meetingURL(in: ["https://meet.google.com/abc-defg-hij"]) != nil, "finds Meet links")
     check(CalendarEngine.meetingURL(in: ["https://example.com/agenda"]) == nil, "ignores ordinary links")
 
-    print("PASS: focus timer, note, audio, alarms, alerts, island sizing and priorities, meeting links")
+    // Styles
+    island.geometry = IslandGeometry(hasNotch: false, notchWidth: 0, barHeight: 24)
+    island.setStyle(.floating)
+    check(island.flare == 0 && island.topInset == 3 && island.targetSize.height == 18, "floating style is a detached capsule")
+    island.setStyle(.notch)
+    check(island.flare == 7 && island.topInset == 0, "notch style is flush and flared")
+
+    // Live activities
+    let live2 = LiveCenter.shared
+    live2.upsertActivity(LiveActivity(id: "t", app: "Uber", symbol: "car.fill", title: "Driver arriving", detail: "Toyota · 4 min away", progress: nil, source: .shortcut), announce: false)
+    check(island.compactKind == .activity, "a live activity shows in the compact island")
+    check(live2.activities.first?.shortValue == "4 min", "compact value pulls out the time")
+    check(island.relevantTab == .today, "opening goes straight to Today while an activity is live")
+    live2.endActivity("t")
+    check(live2.activities.isEmpty, "activities end cleanly")
+    check(LiveActivity(id: "s", app: "", symbol: "", title: "Arsenal 2–1 Chelsea", detail: "", progress: nil, source: .iphone).shortValue == "2–1", "scores are recognised")
+
+    // Clipboard and devices
+    check(ClipItem.color(from: "#5E5CE6") != nil && ClipItem.color(from: "#FFF") != nil && ClipItem.color(from: "hello") == nil, "colour clips are recognised")
+    check(BTDevice.kind(name: "Eric's AirPods Pro", major: 0, minor: 0) == .airpodsPro, "AirPods Pro are recognised by name")
+    check(BTDevice.kind(name: "AirPods Max", major: 0, minor: 0) == .airpodsMax, "AirPods Max are recognised by name")
+    let buds = BTDevice(id: "x", name: "AirPods", kind: .airpods, connected: true, single: nil, left: 40, right: 15, caseLevel: 80)
+    check(buds.lowest == 15 && buds.isEarbuds && buds.isAudio, "lowest earbud level is what matters")
+
+    print("PASS: focus timer, note, audio, alarms, alerts, island sizing, styles, live activities, clipboard, devices, meeting links")
 }
 
 MainActor.assumeIsolated { runTests() }

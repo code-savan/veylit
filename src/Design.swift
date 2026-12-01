@@ -59,6 +59,7 @@ struct IslandShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if flare < 0.5 { return floatingPath(in: rect) }
         let f = max(0, min(flare, rect.width / 4))
         let bodyWidth = rect.width - f * 2
         let r = max(0, min(radius, bodyWidth / 2, (rect.height - f) / 1.05))
@@ -81,6 +82,40 @@ struct IslandShape: Shape {
         p.closeSubpath()
         return p
     }
+
+    /// Floating style: all four corners rounded, no flares.
+    private func floatingPath(in rect: CGRect) -> Path {
+        let r = max(0, min(radius, rect.width / 2, rect.height / 2))
+        return Path(roundedRect: rect, cornerSize: CGSize(width: r, height: r), style: .continuous)
+    }
+}
+
+// MARK: - Surfaces
+
+/// Glass that stays legible over any wallpaper: Liquid Glass on macOS 26,
+/// a dark material before that, solid when Reduce Transparency is on. A thin
+/// light-catching rim on top gives it thickness.
+struct GlassSurface<S: InsettableShape>: View {
+    var shape: S
+    var tint: Double = 0.38
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    var body: some View {
+        ZStack {
+            if reduceTransparency {
+                shape.fill(Color(white: 0.09))
+            } else if #available(macOS 26, *) {
+                Color.clear.glassEffect(.regular.tint(Color.black.opacity(tint)), in: shape)
+            } else {
+                shape.fill(.ultraThinMaterial)
+                shape.fill(Color.black.opacity(tint))
+            }
+            shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.26), Color.white.opacity(0.06), Color.white.opacity(0.02)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
+        }
+    }
+}
+
+extension GlassSurface where S == RoundedRectangle {
+    init(radius: CGFloat, tint: Double = 0.38) { self.init(shape: RoundedRectangle(cornerRadius: radius, style: .continuous), tint: tint) }
 }
 
 // MARK: - Transitions

@@ -1,7 +1,5 @@
 // Veylit models. Each area of the app owns a small @Observable model, so a
-// view re-renders only when a value it actually reads changes. (1.3 used one
-// giant ObservableObject; every clock tick, brightness poll and hover check
-// redrew the whole island — that was the constant CPU use.)
+// view re-renders only when a value it actually reads changes.
 
 import AppKit
 import SwiftUI
@@ -28,39 +26,73 @@ enum P {
     static var haptics: Bool { bool("haptics", true) }
     static var alwaysVisible: Bool { bool("alwaysVisible", false) }
     static var preferredDisplay: String { defaults.string(forKey: "preferredDisplay") ?? "automatic" }
+    static var style: IslandStyle { IslandStyle(rawValue: defaults.string(forKey: "islandStyle") ?? "") ?? .notch }
+    static var bluetooth: Bool { bool("bluetoothCards", true) }
+    static var clipboard: Bool { bool("clipboardHistory", true) }
+    static var autoPrivacyShare: Bool { bool("autoPrivacyShare", true) }
+    static var autoPrivacyCamera: Bool { bool("autoPrivacyCamera", false) }
+    static var autoPrivacyMirror: Bool { bool("autoPrivacyMirror", true) }
+    static var iphoneActivities: Bool { bool("iphoneActivities", true) }
 }
 
 // MARK: - Island
 
-enum IslandTab: String, CaseIterable, Identifiable {
-    case media, focus, shelf, note, calendar, alerts
+/// How the island is drawn.
+enum IslandStyle: String, CaseIterable, Identifiable {
+    /// Pure black, flush with the top and flared like the hardware notch.
+    case notch
+    /// Black at rest; opens into a Liquid Glass card.
+    case glass
+    /// A floating capsule just below the top edge, glass throughout.
+    case floating
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .notch: return "Notch"
+        case .glass: return "Liquid Glass"
+        case .floating: return "Floating"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .notch: return "Black and flush, like the camera housing."
+        case .glass: return "Black at rest, glass when open."
+        case .floating: return "A glass capsule that hovers below the edge."
+        }
+    }
+}
+
+enum IslandTab: String, CaseIterable, Identifiable {
+    case media, today, focus, shelf, note, devices
+    var id: String { rawValue }
+    /// Tabs shown in the tab bar. Devices opens from the battery button.
+    static var bar: [IslandTab] { [.media, .today, .focus, .shelf, .note] }
+    var title: String {
+        switch self {
         case .media: return "Now Playing"
+        case .today: return "Today"
         case .focus: return "Focus"
         case .shelf: return "Shelf"
         case .note: return "Note"
-        case .calendar: return "Up Next"
-        case .alerts: return "Alerts"
+        case .devices: return "Devices"
         }
     }
     var symbol: String {
         switch self {
-        case .media: return "play.circle.fill"
+        case .media: return "play.fill"
+        case .today: return "calendar"
         case .focus: return "timer"
         case .shelf: return "tray.full.fill"
         case .note: return "square.and.pencil"
-        case .calendar: return "calendar"
-        case .alerts: return "bell.fill"
+        case .devices: return "headphones"
         }
     }
 }
 
 enum IslandMode: Equatable { case compact, peek, expanded }
 enum HUDKind: Equatable { case volume, brightness, battery }
-enum PeekKind: Equatable { case track, shelf }
-enum CompactKind: Equatable { case idle, privacy, alarm, hud, timer, media, task, shelf }
+enum PeekKind: Equatable { case track, shelf, device, privacy, activity }
+enum CompactKind: Equatable { case idle, privacy, alarm, hud, activity, timer, media, task, shelf }
 
 struct IslandGeometry: Equatable {
     var hasNotch = false
@@ -68,7 +100,18 @@ struct IslandGeometry: Equatable {
     var barHeight: CGFloat = 24
     /// Width of the "body" between the flares: the hardware notch, or a
     /// virtual notch of the same proportions on Macs without one.
-    var baseWidth: CGFloat { hasNotch ? notchWidth : 184 }
+    var baseWidth: CGFloat { hasNotch ? notchWidth : 180 }
+}
+
+/// Spacing scale (points). Everything in the island sits on this grid.
+enum Space {
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 8
+    static let m: CGFloat = 12
+    static let l: CGFloat = 16
+    static let xl: CGFloat = 20
+    static let card: CGFloat = 20       // horizontal inset of expanded content
+    static let expandedWidth: CGFloat = 480
 }
 
 @MainActor @Observable
@@ -80,6 +123,7 @@ final class IslandModel {
     var tab: IslandTab = .media
     var hovering = false
     var geometry = IslandGeometry()
+    var style: IslandStyle = P.style
     var hud: HUDKind?
     var hudValue: Double = 0
     var hudCharging = false
@@ -87,16 +131,18 @@ final class IslandModel {
     var dropTargeted = false
     var nudge: CGFloat = 0           // horizontal swipe feedback
     var tabForward = true
+    @ObservationIgnored var userChoseTab = false
 
     @ObservationIgnored private var hudWork: DispatchWorkItem?
     @ObservationIgnored private var peekWork: DispatchWorkItem?
 
-    static let flare: CGFloat = 7
+    var flare: CGFloat { style == .floating ? 0 : 7 }
 
-    /// What the island is actually showing. Notices and track changes "peek"
-    /// out of the compact island without the user asking.
+    /// What the island is actually showing. Notices, devices and new songs
+    /// "peek" out of the compact island without being asked.
     var displayMode: IslandMode {
         if mode == .expanded { return .expanded }
+        if peek == .privacy { return .peek }
         if Activities.shared.privacy { return .compact }
         if peek != nil || LiveCenter.shared.visible != nil { return .peek }
         return .compact
@@ -107,6 +153,7 @@ final class IslandModel {
         if a.privacy { return .privacy }
         if LiveCenter.shared.alarmRinging { return .alarm }
         if hud != nil { return .hud }
+        if LiveCenter.shared.activities.first != nil { return .activity }
         if a.hasTimer { return .timer }
         if MediaModel.shared.active && MediaModel.shared.playing { return .media }
         if a.taskPinned && !a.task.isEmpty { return .task }
@@ -116,49 +163,69 @@ final class IslandModel {
 
     func wing(for kind: CompactKind) -> CGFloat {
         switch kind {
-        case .idle, .privacy: return 0
-        case .media, .shelf: return 38
-        case .alarm: return 44
-        case .hud: return 62
-        case .timer: return 60
-        case .task: return geometry.hasNotch ? 118 : 40
+        case .idle: return 0
+        case .privacy: return geometry.hasNotch ? 30 : 0
+        case .media, .shelf: return 36
+        case .alarm: return 42
+        case .hud: return 60
+        case .timer: return 58
+        case .activity: return 64
+        case .task: return geometry.hasNotch ? 118 : 36
         }
     }
 
     var expandedContentHeight: CGFloat {
-        if Activities.shared.privacy && [.note, .calendar, .alerts].contains(tab) { return 92 }
+        if Activities.shared.privacy && [.note, .today].contains(tab) { return 92 }
         switch tab {
-        case .media: return MediaModel.shared.active ? 124 : 76
-        case .focus: return Activities.shared.hasTimer ? 104 : 86
+        case .media: return MediaModel.shared.active ? 132 : 80
+        case .today: return TodayLayout.height
+        case .focus: return Activities.shared.hasTimer ? 104 : 88
         case .shelf: return Activities.shared.files.isEmpty ? 96 : 128
-        case .note: return 126
-        case .calendar: return CalendarModel.shared.title == nil ? 76 : 112
-        case .alerts: return LiveCenter.shared.notices.isEmpty ? 84 : 118
+        case .note: return 128
+        case .devices: return DevicesModel.shared.cardHeight
         }
     }
 
-    var headerInBar: Bool { !geometry.hasNotch }
+    /// Distance from the top of the screen to the top of the island.
+    var topInset: CGFloat {
+        guard style == .floating else { return 0 }
+        return displayMode == .compact ? 3 : geometry.barHeight + 6
+    }
+
+    var headerInBar: Bool { !geometry.hasNotch && style != .floating }
 
     var targetSize: CGSize {
-        let g = geometry, f = Self.flare
+        let g = geometry, f = flare
         switch displayMode {
         case .compact:
             let w = g.baseWidth + wing(for: compactKind) * 2
-            return CGSize(width: w + f * 2, height: g.barHeight)
+            let h = style == .floating ? g.barHeight - 6 : g.barHeight
+            return CGSize(width: w + f * 2, height: h)
         case .peek:
-            return CGSize(width: max(g.baseWidth + 150, 360) + f * 2, height: g.barHeight + 54)
+            let top = style == .floating ? 0 : g.barHeight
+            return CGSize(width: max(g.baseWidth + 160, 372) + f * 2, height: top + 60)
         case .expanded:
-            let top = headerInBar ? max(g.barHeight, 34) : g.barHeight + 34
-            return CGSize(width: 448 + f * 2, height: top + 4 + expandedContentHeight + 18)
+            let top: CGFloat = style == .floating ? 44 : (headerInBar ? max(g.barHeight, 36) : g.barHeight + 36)
+            return CGSize(width: Space.expandedWidth + f * 2, height: top + 6 + expandedContentHeight + Space.l + 2)
         }
     }
 
     var cornerRadius: CGFloat {
         switch displayMode {
-        case .compact: return min(12, geometry.barHeight / 2)
-        case .peek: return 22
-        case .expanded: return 30
+        case .compact: return style == .floating ? (geometry.barHeight - 6) / 2 : min(12, geometry.barHeight / 2)
+        case .peek: return style == .floating ? 26 : 24
+        case .expanded: return 32
         }
+    }
+
+    /// The tab that best matches what's happening right now.
+    var relevantTab: IslandTab {
+        if LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty { return .today }
+        if let start = CalendarModel.shared.start, start.timeIntervalSinceNow < 600, (CalendarModel.shared.end ?? start) > Date() { return .today }
+        if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
+        if MediaModel.shared.playing { return .media }
+        if Activities.shared.hasTimer { return .focus }
+        return tab == .devices ? .media : tab
     }
 
     // MARK: transient states
@@ -169,16 +236,17 @@ final class IslandModel {
         if animate { withAnimation(Motion.pick(Motion.morph)) { hud = kind } }
         hudValue = value; hudCharging = charging
         hudWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in withAnimation(Motion.pick(Motion.shrink)) { self?.hud = nil } }
+        let work = DispatchWorkItem { withAnimation(Motion.pick(Motion.shrink)) { IslandModel.shared.hud = nil } }
         hudWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
 
     func showPeek(_ kind: PeekKind, seconds: Double = 3.2) {
-        guard mode != .expanded, !Activities.shared.privacy, !hovering else { return }
+        guard mode != .expanded, !hovering else { return }
+        if kind != .privacy && Activities.shared.privacy { return }
         withAnimation(Motion.pick(Motion.grow)) { peek = kind }
         peekWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in withAnimation(Motion.pick(Motion.shrink)) { self?.peek = nil } }
+        let work = DispatchWorkItem { withAnimation(Motion.pick(Motion.shrink)) { IslandModel.shared.peek = nil } }
         peekWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }
@@ -189,7 +257,13 @@ final class IslandModel {
         guard newTab != tab else { return }
         let all = IslandTab.allCases
         tabForward = (all.firstIndex(of: newTab) ?? 0) > (all.firstIndex(of: tab) ?? 0)
+        userChoseTab = true
         withAnimation(Motion.pick(Motion.morph)) { tab = newTab }
+    }
+
+    func setStyle(_ newStyle: IslandStyle) {
+        P.set(newStyle.rawValue, "islandStyle")
+        withAnimation(Motion.pick(Motion.morph)) { style = newStyle }
     }
 }
 
@@ -250,13 +324,14 @@ final class SystemModel {
     var volumeSupported = true
     var muteSupported = false
     var deviceName = ""
+    var deviceID: UInt32 = 0
+    var outputs: [AudioOutput] = []
     var audioError: String?
     var brightness: Float = 0.8
     var hasBattery = false
     var batteryLevel = 100
     var charging = false
     var plugged = false
-    var clock = Date()
 
     var batterySymbol: String {
         if plugged && charging { return "battery.100percent.bolt" }
