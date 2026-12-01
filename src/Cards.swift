@@ -128,17 +128,18 @@ private struct ScrubberRow: View {
     var body: some View {
         let media = MediaModel.shared
         if media.duration > 0 {
-            TimelineView(.animation(minimumInterval: 0.5, paused: !media.playing || scrubbing != nil)) { ctx in
-                let elapsed = scrubbing ?? media.elapsed(at: ctx.date)
-                HStack(spacing: 10) {
-                    Text(clock(elapsed)).frame(width: 38, alignment: .leading)
-                    CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
-                                  onChange: { scrubbing = $0 * media.duration },
-                                  onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
-                    Text("−" + clock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
-                }
-                .font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(Ink.tertiary)
+            let elapsed = scrubbing ?? media.elapsed(at: Ticker.shared.now)
+            HStack(spacing: 10) {
+                Text(clock(elapsed)).frame(width: 38, alignment: .leading)
+                CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
+                              onChange: { scrubbing = $0 * media.duration },
+                              onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
+                    .animation(scrubbing == nil ? .linear(duration: 0.5) : nil, value: elapsed)
+                Text("−" + clock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
             }
+            .font(.system(size: 10.5, weight: .medium)).monospacedDigit().foregroundStyle(Ink.tertiary)
+            .onAppear { Ticker.shared.acquire("island") }
+            .onDisappear { Ticker.shared.release("island") }
         } else {
             HStack(spacing: 6) {
                 Circle().fill(Color.red).frame(width: 6, height: 6)

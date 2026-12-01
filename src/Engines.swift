@@ -89,7 +89,9 @@ final class MediaEngine: @unchecked Sendable {
             for (k, v) in update { if v is NSNull { merged.removeValue(forKey: k) } else { merged[k] = v } }
             payload = merged
             restartDelay = 2
-            apply(merged)
+            // Some updates (a pause, a resume) arrive without a position. Only
+            // trust the stored elapsed/timestamp when this update carried one.
+            apply(merged, timing: update["elapsedTimeMicros"] is NSNumber || update["timestampEpochMicros"] is NSNumber)
         }
     }
 
@@ -106,7 +108,10 @@ final class MediaEngine: @unchecked Sendable {
         return info
     }
 
-    private func apply(_ d: [String: Any]) {
+    private func apply(_ d: [String: Any], timing updateHasTiming: Bool = true) {
+        // While paused the system often reports no position at all; treat that as
+        // "unknown" and hold the current position rather than snapping to 0:00.
+        let timing = updateHasTiming && d["elapsedTimeMicros"] is NSNumber
         let title = d["title"] as? String ?? ""
         let artist = d["artist"] as? String ?? ""
         let album = d["album"] as? String ?? ""
@@ -148,7 +153,15 @@ final class MediaEngine: @unchecked Sendable {
             if m.canSkip != canSkip { m.canSkip = canSkip }
             if m.supportsSkip15 != skip15 { m.supportsSkip15 = skip15 }
             if m.duration != duration { m.duration = duration }
-            m.elapsedBase = elapsed; m.stamp = stamp
+            if timing || (newTrack && d["elapsedTimeMicros"] is NSNumber) {
+                m.elapsedBase = elapsed; m.stamp = stamp
+            } else if newTrack {
+                m.elapsedBase = 0; m.stamp = Date()
+            } else if m.rate != rate {
+                // Play/pause without a new position: continue from where we are now.
+                let now = Date()
+                m.elapsedBase = m.elapsed(at: now); m.stamp = now
+            }
             if m.rate != rate { m.rate = rate }
             if m.playing != playing { withAnimation(Motion.pick(Motion.morph)) { m.playing = playing } }
             if newTrack {
@@ -173,6 +186,18 @@ final class MediaEngine: @unchecked Sendable {
         let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if text == "null" || text.isEmpty { payload = [:]; apply([:]) }
         else if let d = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] { payload = d; apply(d) }
+    }
+
+    private var lastResync = Date.distantPast
+    /// Asks the system for the exact position again. Called when the island
+    /// opens, when the Mac locks, and every 15 s while a timeline is visible,
+    /// so the scrubber can never drift from Spotify or Music.
+    func resync() {
+        queue.async {
+            guard Date().timeIntervalSince(self.lastResync) > 2 else { return }
+            self.lastResync = Date()
+            self.refresh()
+        }
     }
 
     func retry() { queue.async { if self.process == nil && !self.stopping { self.startStream() }; self.refresh() } }
@@ -231,6 +256,8 @@ final class SystemMonitor {
     private var lastAudibleVolume: Float = 0.5
     private var suppressVolumeHUDUntil = Date.distantPast
     private var startedAt = Date()
+    private var lastBrightnessKey = Date.distantPast
+    private var keyMonitors: [Any] = []
 
     func start() {
         startedAt = Date()
@@ -245,6 +272,16 @@ final class SystemMonitor {
         }
         volumeWatcher.start { Task { @MainActor in SystemMonitor.shared.refreshAudio() } }
         if let b = MediaEngine.shared.brightness() { SystemModel.shared.brightness = b; lastBrightness = b }
+        // Brightness keys arrive as "system defined" events (NX_KEYTYPE_BRIGHTNESS_UP = 2,
+        // DOWN = 3). Remember when one was pressed so only deliberate changes show the HUD.
+        let handler: (NSEvent) -> Void = { e in
+            guard e.subtype.rawValue == 8 else { return }
+            let code = (e.data1 & 0xFFFF0000) >> 16
+            guard code == 2 || code == 3 else { return }
+            MainActor.assumeIsolated { SystemMonitor.shared.brightnessKeyPressed() }
+        }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .systemDefined, handler: handler) { keyMonitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: .systemDefined, handler: { e in handler(e); return e }) { keyMonitors.append(m) }
         // There is no brightness notification on macOS; a cheap read at 4 Hz is
         // the lightest reliable option. It writes only when the value changes.
         let t = Timer(timeInterval: 0.25, repeats: true) { _ in Task { @MainActor in SystemMonitor.shared.brightnessTick() } }
@@ -308,16 +345,19 @@ final class SystemMonitor {
         lastVolume = effective
     }
 
+    fileprivate func brightnessKeyPressed() {
+        lastBrightnessKey = Date()
+        // The level changes a moment after the key; read it a few times so the bar follows.
+        for delay in [0.05, 0.15, 0.3] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { SystemMonitor.shared.brightnessTick() } }
+    }
+
     func brightnessTick() {
         guard let b = MediaEngine.shared.brightness() else { return }
-        let delta = abs(b - lastBrightness)
-        guard delta > 0.0005 else { return }
+        guard abs(b - lastBrightness) > 0.0005 else { return }
         SystemModel.shared.brightness = b
-        // A brightness key moves the level by ~6% at once; auto-brightness drifts
-        // in tiny steps. Only the former should show the HUD (once it's showing,
-        // follow every change so the bar tracks smoothly).
-        let showing = IslandModel.shared.hud == .brightness
-        if lastBrightness >= 0, settled, P.hudBrightness, showing || delta > 0.04 {
+        // Only show the HUD right after you press a brightness key — never for True
+        // Tone or auto-brightness adjusting the screen on its own (macOS doesn't either).
+        if lastBrightness >= 0, settled, P.hudBrightness, Date().timeIntervalSince(lastBrightnessKey) < 1.5 {
             IslandModel.shared.showHUD(.brightness, value: Double(b))
         }
         lastBrightness = b

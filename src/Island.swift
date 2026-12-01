@@ -385,7 +385,7 @@ final class IslandController {
 
     // MARK: debug snapshots (developer builds: `defaults write app.veylit.mac debugURLs -bool YES`)
 
-    var debugState: String { "fullscreen=\(fullscreen) hidden=\(hiddenForFullscreen) alpha=\(panel.alphaValue) inside=\(inside)" }
+    var debugState: String { "fullscreen=\(fullscreen) hidden=\(hiddenForFullscreen) alpha=\(panel.alphaValue) inside=\(inside) playing=\(MediaModel.shared.playing) elapsed=\(String(format: "%.1f", MediaModel.shared.elapsed()))" }
 
     func snapshot(to path: String) {
         host.layoutSubtreeIfNeeded()

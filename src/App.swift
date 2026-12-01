@@ -262,8 +262,9 @@ enum Debug {
             let path = q("path") ?? NSTemporaryDirectory() + "veylit-island.png"
             DispatchQueue.main.asyncAfter(deadline: .now() + (Double(q("delay") ?? "0.9") ?? 0.9)) { IslandController.shared?.snapshot(to: path) }
         case "/lock":
+            DebugFlags.solidGlass = q("solid") == "1"
             let path = q("path") ?? NSTemporaryDirectory() + "veylit-lock.png"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { LockCards.shared.snapshot(to: path) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { q("render") == "1" ? LockCards.shared.render(to: path) : LockCards.shared.snapshot(to: path) }
         case "/settings":
             if let pane = q("pane").flatMap(SettingsPane.init(rawValue:)) { SettingsRoot.initialPane = pane; AppDelegate.shared?.resetSettingsWindow() }
             AppDelegate.shared?.openSettings()
