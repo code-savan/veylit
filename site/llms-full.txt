@@ -1,0 +1,50 @@
+# Veylit — full description
+
+Website: https://www.tryveylit.com/
+Source: https://github.com/code-savan/veylit (MIT license)
+Download: https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg
+Homebrew: brew install --cask code-savan/tap/veylit
+Requirements: macOS 14 Sonoma or later, Apple silicon or Intel. About 5 MB.
+Price: free. No account, no tracking, no analytics.
+
+## What Veylit is
+
+Veylit is a Dynamic Island for the Mac. On a MacBook with a notch it wraps around the camera; on Macs without a notch it draws a matching island at the top centre of the screen. It stays small (compact), grows briefly to show something new (peek), and opens into a card with tabs when you hover or click (expanded). It is written in native Swift and SwiftUI and uses close to 0% CPU at rest.
+
+## Features
+
+- Now Playing: album artwork with the source app's icon (Spotify, Music, browsers and others), a live waveform tinted to the artwork, scrubbing, volume, and an output picker. Two-finger swipe on the island to skip tracks.
+- Today: the next calendar meeting with a countdown and a one-click Join button for Zoom, Google Meet, Microsoft Teams and Webex; alarms; the latest alert; live activities mirrored from an iPhone.
+- Drop: send files from the Mac to Windows 10 and 11 PCs with nothing installed on the PC. Veylit speaks Windows' built-in Nearby sharing protocol (MS-CDP plus the NearShare app layer), so the PC shows its own Accept prompt. Works over the local network or Bluetooth, encrypted end to end (ECDH P-256, AES-128-CBC, HMAC-SHA256). Also offers expiring download links with a QR code, and Bluetooth file transfer to paired PCs.
+- Clipboard history: press Control-Option-V for a floating panel of everything copied: text, links, colours, images, files. Search, pin, paste with the keyboard. Password-manager items are never saved.
+- AirPods and Bluetooth: left, right and case battery when AirPods connect, and every device's battery in one place.
+- Lock screen: a glass music player under the clock, tinted by the album artwork.
+- Focus: timed sessions with a progress ring in the menu bar.
+- Shelf: drop files on the island to keep them handy without moving the originals.
+- Privacy: hides titles, notes and alerts automatically while the screen is shared or mirrored.
+- HUDs: volume, brightness and charging shown in the island.
+- Styles: Notch (black, flush), Liquid Glass, and Floating.
+- Automatic updates: checks GitHub once a day, verifies each download with the project's Ed25519 key, installs on restart.
+
+## FAQ
+
+Q: What is Veylit?
+A: A free, open-source Dynamic Island for the Mac that shows music, meetings, AirPods battery, clipboard history, a focus timer and files in the notch, and sends files to Windows PCs with Drop.
+
+Q: Is Veylit an alternative to Alcove or NotchNook?
+A: Yes. It does the same kind of job as Alcove, NotchNook and boring.notch, but it is completely free and open source (MIT), and it adds Drop for sending files to Windows PCs.
+
+Q: Why does macOS ask me to confirm the first time?
+A: Veylit is self-signed rather than registered with Apple's paid developer programme. On first launch click Done, then System Settings › Privacy & Security › Open Anyway. Once only. Homebrew installs skip this.
+
+Q: Is it really free?
+A: Yes. No trial, no subscription, no account.
+
+Q: Does Drop need an app on the Windows PC?
+A: No. On the PC set Settings › System › Nearby sharing to Everyone nearby, and keep it on the same Wi-Fi as the Mac or turn on Bluetooth.
+
+Q: Which Macs does it work on?
+A: Any Mac on macOS 14 or later, Apple silicon or Intel.
+
+Q: How do I install it from the terminal?
+A: brew install --cask code-savan/tap/veylit
