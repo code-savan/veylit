@@ -277,6 +277,18 @@ h2 { font-size: clamp(34px, 5.4vw, 60px); line-height: 1.02; letter-spacing: -.0
 .oss .feat { text-align: left; }
 .big { font-size: 40px; font-weight: 800; letter-spacing: -.04em; }
 
+.fund { margin-top: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 28px 28px 26px; display: grid; grid-template-columns: 1.3fr 1fr; gap: 28px; align-items: center; }
+.fund h3 { font-size: 22px; letter-spacing: -.02em; font-weight: 750; }
+.fund p { color: var(--sub); font-size: 15.5px; margin-top: 8px; line-height: 1.5; }
+.meter { position: relative; height: 12px; border-radius: 999px; background: var(--chip); overflow: visible; }
+.meter i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: linear-gradient(90deg, #8E7BFF, #4FD8A0); transition: width 1.2s cubic-bezier(.16,1,.3,1); }
+.meter b { position: absolute; top: -6px; bottom: -6px; width: 2px; border-radius: 2px; background: var(--faint); }
+.meter-l { display: flex; justify-content: space-between; font-size: 13px; color: var(--faint); margin-top: 10px; font-variant-numeric: tabular-nums; }
+.meter-l strong { color: var(--ink); font-weight: 700; }
+.fund .btn { margin-top: 18px; height: 46px; font-size: 16px; }
+.heart { width: 17px; height: 17px; flex: none; color: #FF5F8F; }
+@media (max-width: 760px) { .fund { grid-template-columns: 1fr; padding: 24px 20px; } }
+
 .faq { max-width: 760px; margin: 40px auto 0; }
 details { border-bottom: 1px solid var(--line); padding: 20px 4px; }
 summary { cursor: pointer; list-style: none; font-weight: 650; font-size: 18px; display: flex; justify-content: space-between; gap: 16px; }
@@ -331,6 +343,7 @@ footer a:hover { color: var(--ink); }
   <symbol id="check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="spk-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="m22 9-6 6M16 9l6 6"/></g></symbol>
   <symbol id="spk-on" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></g></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.5 5c2 0 3.5 1.1 4.3 2.4h2.4C14 6.1 15.5 5 17.5 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"/></symbol>
   <symbol id="star" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></symbol>
   <symbol id="gh" viewBox="0 0 16 16"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></symbol>
 </svg>
@@ -341,6 +354,7 @@ footer a:hover { color: var(--ink); }
     <div class="navlinks">
       <a class="link hide-sm" href="#features">Features</a>
       <a class="link hide-sm" href="#faq">FAQ</a>
+      <a class="link hide-sm" href="#support">Support</a>
       <a class="link stars" href="https://github.com/code-savan/veylit" aria-label="Star Veylit on GitHub"><svg width="17" height="17"><use href="#gh"/></svg><span class="hide-sm">GitHub</span><b id="starcount"></b></a>
       <a class="btn sm" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download><svg class="apple"><use href="#apple"/></svg>Download</a>
     </div>
@@ -413,6 +427,17 @@ footer a:hover { color: var(--ink); }
       <div class="feat reveal"><div class="big">~0%</div><h3>CPU at rest</h3><p>Native Swift with no web views, so your battery won't notice it's there.</p></div>
       <div class="feat reveal"><div class="big">Auto</div><h3>Updates itself</h3><p>Every update is checked against Veylit's signing key before it installs.</p></div>
     </div>
+    <div class="fund reveal" id="support">
+      <div>
+        <h3>Help Veylit install without the warning</h3>
+        <p>Right now macOS makes every new user click <b>Open Anyway</b>, because Veylit isn't notarized by Apple. That costs $99 a year. The goal is <b>$300</b>: three years of notarized releases, so Veylit just opens for everyone. <b>$99 already covers the first year.</b></p>
+        <a class="btn sm" href="https://selar.com/showlove/veylit" target="_blank" rel="noopener"><svg class="heart"><use href="#heart"/></svg>Support Veylit</a>
+      </div>
+      <div>
+        <div class="meter" role="progressbar" aria-label="Notarization fund" aria-valuemin="0" aria-valuemax="300" aria-valuenow="0"><i id="fundbar"></i><b style="left:33%"></b></div>
+        <div class="meter-l"><span><strong id="fundraised">$0</strong> raised</span><span>$99 · year one</span><span>Goal $300</span></div>
+      </div>
+    </div>
   </section>
 
   <section id="faq" class="wrap">
@@ -435,7 +460,7 @@ footer a:hover { color: var(--ink); }
       </details>
       <details>
         <summary>Is it really free?</summary>
-        <p>Yes. No trial, no subscription, no account. If you like it, a star on <a href="https://github.com/code-savan/veylit" style="text-decoration:underline">GitHub</a> helps other people find it.</p>
+        <p>Yes. No trial, no subscription, no account. If you like it, a star on <a href="https://github.com/code-savan/veylit" style="text-decoration:underline">GitHub</a> helps other people find it, and <a href="https://selar.com/showlove/veylit" style="text-decoration:underline">supporting it</a> pays for Apple notarization so it installs without a warning.</p>
       </details>
       <details>
         <summary>Does Drop need an app on the Windows PC?</summary>
@@ -467,7 +492,7 @@ footer a:hover { color: var(--ink); }
 
 <footer>
   <div class="wrap">
-    <span>Made by <a href="https://x.com/SavanCode51522">@SavanCode51522</a></span>
+    <span>Made by <a href="https://x.com/SavanCode51522">@SavanCode51522</a> · <a href="https://selar.com/showlove/veylit">Support Veylit</a></span>
     <span><a href="https://github.com/code-savan/veylit">GitHub</a> · <a href="https://github.com/code-savan/veylit/releases">Releases</a> · <a href="https://github.com/code-savan/veylit/blob/main/LICENSE">MIT License</a></span>
   </div>
 </footer>
@@ -546,6 +571,15 @@ fetch("https://api.github.com/repos/code-savan/veylit").then(function (r) { retu
 }).catch(function () {});
 fetch("https://api.github.com/repos/code-savan/veylit/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
   if (d && d.tag_name) document.getElementById("ver").textContent = d.tag_name;
+}).catch(function () {});
+
+// Notarization fund: support.json is updated by hand as support comes in
+fetch("support.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+  if (!d || typeof d.raised !== "number") return;
+  var goal = d.goal || 300, pct = Math.max(0, Math.min(100, d.raised / goal * 100));
+  var bar = document.getElementById("fundbar"); if (bar) bar.style.width = pct + "%";
+  var t = document.getElementById("fundraised"); if (t) t.textContent = "$" + Math.round(d.raised);
+  var m = document.querySelector(".meter"); if (m) m.setAttribute("aria-valuenow", Math.round(d.raised));
 }).catch(function () {});
 </script>
 </body>

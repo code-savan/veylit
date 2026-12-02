@@ -467,6 +467,8 @@ private struct AboutPane: View {
             HStack(spacing: 10) {
                 Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
                 Text("·").foregroundStyle(.tertiary)
+                Link("Support Veylit", destination: URL(string: "https://selar.com/showlove/veylit")!)
+                Text("·").foregroundStyle(.tertiary)
                 Link("Media engine (BSD-3)", destination: URL(string: "https://github.com/ungive/mediaremote-adapter")!)
                 Text("·").foregroundStyle(.tertiary)
                 Link("SkyLightWindow (MIT)", destination: URL(string: "https://github.com/Lakr233/SkyLightWindow")!)
