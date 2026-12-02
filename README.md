@@ -8,6 +8,7 @@
 Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right where you already look.</p>
 
 <p align="center">
+  <a href="https://tryveylit.vercel.app"><b>tryveylit.vercel.app</b></a> ·
   <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
   <a href="#install">Homebrew</a> ·
   <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit-Product-Film.mp4">Watch the 60-second film</a>
