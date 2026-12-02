@@ -109,6 +109,13 @@ a self-made "Veylit Self-Signed" certificate if it's in your keychain (a stable 
 keeps Veylit's permissions across updates), otherwise ad hoc. Releases are signed for the
 updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in `src/Updater.swift`.
 
+### Releasing
+
+1. Bump `CFBundleShortVersionString` / `CFBundleVersion` in `assets/Info.plist` and add a CHANGELOG entry.
+2. `./scripts/test.sh && ./scripts/build.sh` (makes `Veylit.dmg` and `Veylit.dmg.sig`).
+3. `gh release create vX.Y.Z Veylit.dmg Veylit.dmg.sig --title "…" --notes "…"`. Existing installs pick it up within a day.
+4. In [code-savan/homebrew-tap](https://github.com/code-savan/homebrew-tap), update `version` and `sha256` (`shasum -a 256 Veylit.dmg`) in `Casks/veylit.rb`.
+
 ### Source map
 
 | File | What's in it |
