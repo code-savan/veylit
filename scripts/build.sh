@@ -68,10 +68,17 @@ else
 fi
 
 echo "==> Code signing"
+# Developer ID (notarisable) if VEYLIT_SIGN_IDENTITY is set; otherwise the free,
+# self-made "Veylit Self-Signed" identity when it's in the keychain (a stable
+# identity, so macOS keeps Veylit's permissions across updates); else ad hoc.
 if [[ -n "${VEYLIT_SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapter.framework"
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapterTestClient"
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP"
+elif security find-identity -p codesigning 2>/dev/null | grep -q "Veylit Self-Signed"; then
+  for target in "$APP/Contents/Resources/MediaRemoteAdapter.framework" "$APP/Contents/Resources/MediaRemoteAdapterTestClient" "$APP"; do
+    codesign --force --sign "Veylit Self-Signed" --timestamp=none "$target"
+  done
 else
   codesign --force --sign - --timestamp=none "$APP"
 fi
@@ -94,6 +101,11 @@ rm -rf "$STAGE"
 if [[ -n "${VEYLIT_NOTARY_PROFILE:-}" ]]; then
   xcrun notarytool submit "$ROOT/Veylit.dmg" --keychain-profile "$VEYLIT_NOTARY_PROFILE" --wait
   xcrun stapler staple "$ROOT/Veylit.dmg"
+fi
+
+if [[ -f "$HOME/.veylit/update-signing-key" ]]; then
+  echo "==> Signing update (Ed25519)"
+  swift "$ROOT/scripts/sign_update.swift" sign "$ROOT/Veylit.dmg" > "$ROOT/Veylit.dmg.sig"
 fi
 
 echo "==> Done"

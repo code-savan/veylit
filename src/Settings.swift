@@ -6,7 +6,7 @@ import SwiftUI
 import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, island, media, today, devices, clipboard, privacy, lockScreen, about
+    case general, island, media, today, devices, drop, clipboard, privacy, lockScreen, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .media: return "Now Playing"
         case .today: return "Today & Alerts"
         case .devices: return "Devices"
+        case .drop: return "Drop"
         case .clipboard: return "Clipboard"
         case .privacy: return "Privacy"
         case .lockScreen: return "Lock Screen"
@@ -28,6 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .media: return "play.fill"
         case .today: return "calendar"
         case .devices: return "headphones"
+        case .drop: return "paperplane.fill"
         case .clipboard: return "doc.on.clipboard.fill"
         case .privacy: return "hand.raised.fill"
         case .lockScreen: return "lock.fill"
@@ -41,6 +43,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .media: return .pink
         case .today: return .red
         case .devices: return .blue
+        case .drop: return .cyan
         case .clipboard: return .orange
         case .privacy: return .indigo
         case .lockScreen: return .purple
@@ -56,7 +59,7 @@ struct SettingsRoot: View {
         NavigationSplitView {
             List(selection: $pane) {
                 Section { ForEach([SettingsPane.general, .island]) { row($0) } }
-                Section { ForEach([SettingsPane.media, .today, .devices, .clipboard]) { row($0) } }
+                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard]) { row($0) } }
                 Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
             }
             .listStyle(.sidebar)
@@ -69,6 +72,7 @@ struct SettingsRoot: View {
                 case .media: MediaPane()
                 case .today: TodayPane()
                 case .devices: DevicesPane()
+                case .drop: DropPane()
                 case .clipboard: ClipboardPane()
                 case .privacy: PrivacyPane()
                 case .lockScreen: LockPane()
@@ -92,7 +96,7 @@ struct SettingsRoot: View {
     }
 }
 
-private struct PaneHeader: View {
+struct PaneHeader: View {
     var pane: SettingsPane
     var detail: String
     var body: some View {
@@ -442,15 +446,24 @@ private struct LockPane: View {
 // MARK: About
 
 private struct AboutPane: View {
+    @AppStorage("updateAutoCheck") private var autoCheck = true
+    @AppStorage("updateAutoDownload") private var autoDownload = true
     var body: some View {
+        let u = Updater.shared
         VStack(spacing: 10) {
             Spacer()
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
                 .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
             Text("Veylit").font(.system(size: 28, weight: .bold))
-            Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1")").foregroundStyle(.secondary)
+            Text("Version \(Updater.currentVersion)").foregroundStyle(.secondary)
             Text("A Dynamic Island for your Mac. Local, private and open source.")
                 .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 4)
+            UpdateBox().padding(.top, 10)
+            HStack(spacing: 16) {
+                Toggle("Check for updates automatically", isOn: $autoCheck)
+                Toggle("Download and install them", isOn: $autoDownload).disabled(!autoCheck)
+            }
+            .toggleStyle(.checkbox).font(.system(size: 12)).padding(.top, 2)
             HStack(spacing: 10) {
                 Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
                 Text("·").foregroundStyle(.tertiary)
@@ -460,8 +473,45 @@ private struct AboutPane: View {
             }
             .font(.system(size: 11)).padding(.top, 8)
             Spacer()
-            Text("MIT licensed. No accounts, no tracking, no servers.").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
+            Text("MIT licensed. No accounts, no tracking. Update checks ask GitHub once a day and send nothing about you.")
+                .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
+            let _ = u.state
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Update status with one clear action.
+private struct UpdateBox: View {
+    var body: some View {
+        let u = Updater.shared
+        HStack(spacing: 10) {
+            switch u.state {
+            case .checking:
+                ProgressView().controlSize(.small); Text("Checking for updates…").foregroundStyle(.secondary)
+            case .downloading(let p):
+                ProgressView(value: p).frame(width: 140); Text("Downloading update…").foregroundStyle(.secondary)
+            case .available(let v):
+                Text("Veylit \(v) is available.")
+                Button("Download") { u.download() }
+            case .ready(let v):
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text("Veylit \(v) is ready.")
+                Button("Restart to Update") { u.installAndRelaunch() }.buttonStyle(.borderedProminent)
+            case .upToDate:
+                Image(systemName: "checkmark.circle").foregroundStyle(.secondary)
+                Text("Veylit is up to date.").foregroundStyle(.secondary)
+                Button("Check Again") { u.check(userInitiated: true) }
+            case .failed(let m):
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text(m).foregroundStyle(.secondary).lineLimit(2)
+                Button("Try Again") { u.check(userInitiated: true) }
+            case .idle:
+                Button("Check for Updates") { u.check(userInitiated: true) }
+                if let d = u.lastChecked { Text("Last checked \(d.formatted(.relative(presentation: .named)))").foregroundStyle(.tertiary) }
+            }
+        }
+        .font(.system(size: 12))
+        .frame(height: 28)
     }
 }

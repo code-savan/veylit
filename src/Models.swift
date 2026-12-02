@@ -63,16 +63,17 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTab: String, CaseIterable, Identifiable {
-    case media, today, focus, shelf, note, devices
+    case media, today, focus, shelf, drop, note, devices
     var id: String { rawValue }
     /// Tabs shown in the tab bar. Devices opens from the battery button.
-    static var bar: [IslandTab] { [.media, .today, .focus, .shelf, .note] }
+    static var bar: [IslandTab] { P.drop ? [.media, .today, .focus, .shelf, .drop, .note] : [.media, .today, .focus, .shelf, .note] }
     var title: String {
         switch self {
         case .media: return "Now Playing"
         case .today: return "Today"
         case .focus: return "Focus"
         case .shelf: return "Shelf"
+        case .drop: return "Drop"
         case .note: return "Note"
         case .devices: return "Devices"
         }
@@ -83,6 +84,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .today: return "calendar"
         case .focus: return "timer"
         case .shelf: return "tray.full.fill"
+        case .drop: return "paperplane.fill"
         case .note: return "square.and.pencil"
         case .devices: return "headphones"
         }
@@ -91,8 +93,9 @@ enum IslandTab: String, CaseIterable, Identifiable {
 
 enum IslandMode: Equatable { case compact, peek, expanded }
 enum HUDKind: Equatable { case volume, brightness, battery }
-enum PeekKind: Equatable { case track, shelf, device, privacy, activity }
-enum CompactKind: Equatable { case idle, privacy, alarm, hud, activity, timer, media, task, shelf }
+enum PeekKind: Equatable { case track, shelf, device, privacy, activity, drop }
+enum CompactKind: Equatable { case idle, privacy, alarm, hud, drop, activity, timer, media, task, shelf }
+enum DragZone: Equatable { case shelf, drop }
 
 struct IslandGeometry: Equatable {
     var hasNotch = false
@@ -129,6 +132,7 @@ final class IslandModel {
     var hudCharging = false
     var peek: PeekKind?
     var dropTargeted = false
+    var dragZone: DragZone = .drop
     var nudge: CGFloat = 0           // horizontal swipe feedback
     var tabForward = true
     @ObservationIgnored var userChoseTab = false
@@ -153,6 +157,7 @@ final class IslandModel {
         if a.privacy { return .privacy }
         if LiveCenter.shared.alarmRinging { return .alarm }
         if hud != nil { return .hud }
+        if DropModel.shared.activeTransfer != nil || DropModel.shared.link != nil { return .drop }
         if LiveCenter.shared.activities.first != nil { return .activity }
         if a.hasTimer { return .timer }
         if MediaModel.shared.active && MediaModel.shared.playing { return .media }
@@ -168,19 +173,21 @@ final class IslandModel {
         case .media, .shelf: return 36
         case .alarm: return 42
         case .hud: return 60
-        case .timer: return 58
+        case .timer, .drop: return 58
         case .activity: return 64
         case .task: return geometry.hasNotch ? 118 : 36
         }
     }
 
     var expandedContentHeight: CGFloat {
+        if dropTargeted && P.drop { return 104 }
         if Activities.shared.privacy && [.note, .today].contains(tab) { return 92 }
         switch tab {
         case .media: return MediaModel.shared.active ? 138 : 80
         case .today: return TodayLayout.height
         case .focus: return Activities.shared.hasTimer ? 104 : 88
         case .shelf: return Activities.shared.files.isEmpty ? 96 : 128
+        case .drop: return DropModel.shared.cardHeight
         case .note: return 128
         case .devices: return DevicesModel.shared.cardHeight
         }

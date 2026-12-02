@@ -19,7 +19,6 @@ struct IslandRoot: View {
 }
 
 struct IslandView: View {
-    @State private var targeted = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -46,15 +45,7 @@ struct IslandView: View {
         .padding(.top, model.topInset)
         .contentShape(shape)
         .onTapGesture { if mode != .expanded { IslandController.shared?.expand(pinned: true) } }
-        .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
-            let ok = Activities.shared.accept(providers)
-            IslandController.shared?.open(.shelf, pinned: false)
-            return ok
-        }
-        .onChange(of: targeted) { _, value in
-            model.dropTargeted = value
-            if value { IslandController.shared?.open(.shelf, pinned: false) }
-        }
+        .onDrop(of: [UTType.fileURL], delegate: IslandDropDelegate(width: size.width))
         .animation(anim, value: size)
         .animation(anim, value: mode)
         .animation(anim, value: model.topInset)
@@ -86,7 +77,7 @@ struct IslandView: View {
 
     @ViewBuilder private func rim(_ shape: IslandShape, mode: IslandMode) -> some View {
         let style = IslandModel.shared.style
-        if targeted {
+        if IslandModel.shared.dropTargeted {
             shape.stroke(Color.white.opacity(0.55), lineWidth: 1.5)
         } else if style == .notch {
             shape.stroke(Color.white.opacity(mode == .compact ? 0 : 0.07), lineWidth: 0.5)
@@ -136,6 +127,8 @@ struct CompactContent: View {
         case .alarm:
             Image(systemName: "alarm.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.alarm)
                 .symbolEffect(.pulse, options: .repeating)
+        case .drop:
+            DropCompactLeading().transition(pop)
         case .task:
             Image(systemName: "circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
         case .shelf:
@@ -181,6 +174,8 @@ struct CompactContent: View {
                     Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold))
                 }.buttonStyle(IconButtonStyle(size: 18)).help("Done")
             }
+        case .drop:
+            DropCompactTrailing().transition(pop)
         case .shelf:
             Text("\(Activities.shared.files.count)").font(.system(size: 11.5, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
         case .idle, .privacy:
@@ -248,6 +243,7 @@ struct PeekContent: View {
                 else if model.peek == .device { DevicePeekRow() }
                 else if model.peek == .activity, let a = LiveCenter.shared.activities.first { ActivityRow(activity: a, compact: true) }
                 else if model.peek == .shelf { ShelfPeekRow() }
+                else if model.peek == .drop { DropPeekRow() }
                 else { TrackPeekRow() }
             }
             .padding(.horizontal, Space.xl + model.flare)
@@ -367,11 +363,15 @@ struct ExpandedContent: View {
                 IslandHeader().frame(height: 36)
             }
             ZStack {
+                if model.dropTargeted && P.drop {
+                    DragTargets().transition(.materialize)
+                } else {
                 card(model.tab)
                     .id(model.tab)
                     .transition(.asymmetric(
                         insertion: .move(edge: model.tabForward ? .trailing : .leading).combined(with: .opacity),
                         removal: .move(edge: model.tabForward ? .leading : .trailing).combined(with: .opacity)))
+                }
             }
             .frame(height: model.expandedContentHeight)
             .padding(.top, 6)
@@ -391,6 +391,7 @@ struct ExpandedContent: View {
             case .today: TodayCard()
             case .focus: FocusCard()
             case .shelf: ShelfCard()
+            case .drop: DropCard()
             case .note: NoteCard()
             case .devices: DevicesCard()
             }

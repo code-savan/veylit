@@ -1,6 +1,8 @@
 // App lifecycle: menu-bar item, global shortcuts, URL actions, settings window.
 
 import AppKit
+import CoreBluetooth
+import IOBluetooth
 import SwiftUI
 import Carbon
 import ServiceManagement
@@ -21,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                      forEventClass: AEEventClass(kCoreEventClass), andEventID: AEEventID(kAEOpenApplication))
     }
 
+    private let dropServices = DropServices()
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         let env = ProcessInfo.processInfo.environment
@@ -32,6 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
         PrivacyGuard.shared.start()
+        NSApp.servicesProvider = dropServices
+        NSUpdateDynamicServices()
+        if env["VEYLIT_SKIP_UPDATES"] == nil { Updater.shared.start() }
 
         // One gentle 1 Hz clock for timers and alarms. Views that show live
         // time use their own TimelineViews, so this never redraws the island.
@@ -64,7 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { openSettings(); return true }
-    func applicationWillTerminate(_ notification: Notification) { MediaEngine.shared.stop(); Activities.shared.awake = false }
+    func applicationWillTerminate(_ notification: Notification) {
+        Updater.shared.installOnQuitIfReady()
+        MediaEngine.shared.stop(); Activities.shared.awake = false
+    }
 
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -94,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.items[i].attributedTitle = attributed
         }
         menu.addItem(.separator())
+        add("Check for Updates…", #selector(checkForUpdates))
         add("Settings…", #selector(openSettingsAction), ",")
         menu.addItem(.separator())
         add("Quit Veylit", #selector(quit), "q")
@@ -102,8 +113,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openSettingsAction() { openSettings() }
+    @objc private func checkForUpdates() {
+        if case .ready = Updater.shared.state { Updater.shared.installAndRelaunch(); return }
+        Updater.shared.check(userInitiated: true)
+        openSettings(pane: .about)
+    }
 
     func openSettings(pane: SettingsPane? = nil) {
+        if let pane { SettingsRoot.initialPane = pane; resetSettingsWindow() }
         if settingsWindow == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -140,6 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "clipboard": ClipboardController.shared.show()
             case "shelf": island?.open(.shelf)
             case "note": island?.open(.note)
+            case "drop":
+                // veylit://drop?path=/Users/me/file.pdf&path=…  stages files and opens Drop.
+                let paths = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.filter { $0.name == "path" }.compactMap(\.value) ?? []
+                if P.drop { DropModel.shared.stage(paths.map { URL(fileURLWithPath: $0) }); island?.open(.drop) }
             case "privacy": PrivacyGuard.shared.manualToggle(); Activities.shared.privacy = true
             case "settings": openSettings()
             case "debug": if P.bool("debugURLs", false) { Debug.handle(url) }
@@ -213,6 +234,7 @@ enum Debug {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func q(_ name: String) -> String? { items.first { $0.name == name }?.value }
         let model = IslandModel.shared
+        if let solid = q("solid") { DebugFlags.solidGlass = solid == "1" }
         if let tab = q("tab").flatMap(IslandTab.init(rawValue:)) { model.tab = tab; model.userChoseTab = true }
         if let style = q("style").flatMap(IslandStyle.init(rawValue:)) { model.setStyle(style); IslandController.shared?.layout() }
         if let hud = q("hud") {
@@ -251,6 +273,44 @@ enum Debug {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { ClipboardController.shared.snapshot(to: path) }
             }
         case "/hideclips": ClipboardController.shared.hide()
+        case "/drop":
+            // Stage files, and optionally add a receiver at host:port (e.g. the
+            // simulated PC from tests/DropTests.swift --simulate-pc).
+            let files = (q("paths") ?? "").split(separator: ",").map { URL(fileURLWithPath: String($0)) }
+            if !files.isEmpty { DropModel.shared.stage(files) }
+            if let host = q("host") { DropModel.shared.addDebugDevice(name: q("name") ?? "SIMULATED-PC", host: host, port: UInt16(q("port") ?? "5040") ?? 5040, type: Int(q("type") ?? "15") ?? 15) }
+            if q("send") == "1", let d = DropModel.shared.devices.first { DropModel.shared.send(to: d) }
+            if q("link") == "1" { DropModel.shared.shareLink() }
+            if q("drag") != nil { model.dropTargeted = true; model.dragZone = q("drag") == "shelf" ? .shelf : .drop }
+            if q("drag") == "off" { model.dropTargeted = false }
+            if let path = q("probe") {
+                // Lists a paired computer's Bluetooth services (read-only SDP query).
+                Task { @MainActor in
+                    var out = ""
+                    for d in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []) where d.deviceClassMajor == 1 {
+                        let addr = d.addressString ?? ""
+                        out += "\(d.name ?? "?") \(addr) connected=\(d.isConnected())\n"
+                        let r = await DropProbe.services(address: addr)
+                        out += r + "\n"
+                    }
+                    if out.isEmpty { out = "no paired computers; Bluetooth authorization=\(CBManager.authorization.rawValue), paired total=\((IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice])?.map { "\($0.name ?? "?") major=\($0.deviceClassMajor)" } ?? [])" }
+                    try? out.write(toFile: path, atomically: true, encoding: .utf8)
+                }
+            }
+            if let path = q("linkurl") { try? (DropModel.shared.link?.url.absoluteString ?? "").write(toFile: path, atomically: true, encoding: .utf8) }
+            if let path = q("pane") {
+                // Render the Drop settings pane offscreen (the real window's sidebar can't be cached).
+                let host = NSHostingView(rootView: DropPane().frame(width: 600, height: 1500))
+                let w = NSWindow(contentRect: NSRect(x: -4000, y: 0, width: 600, height: 1500), styleMask: [.borderless], backing: .buffered, defer: false)
+                w.contentView = host; w.orderFront(nil)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                        host.cacheDisplay(in: host.bounds, to: rep)
+                        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    }
+                    w.orderOut(nil)
+                }
+            }
         case "/state":
             let path = q("path") ?? NSTemporaryDirectory() + "veylit-state.txt"
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {

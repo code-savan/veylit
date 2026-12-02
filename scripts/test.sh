@@ -1,10 +1,19 @@
 #!/bin/zsh
-# Compiles the real models and views with a test entry point and runs it.
+# Compiles the real models and views with each test entry point and runs it.
+#   tests/ActivitiesTests.swift  island models
+#   tests/DropTests.swift        Veylit Drop: wire formats, crypto (checked
+#                                against OpenSSL), end-to-end transfers to a
+#                                simulated Windows receiver, link server, OBEX
 set -eu
 cd "$(dirname "$0")/.."
 TEST_DIR=$(mktemp -d /tmp/veylit-tests.XXXXXX)
 trap 'rm -rf "$TEST_DIR"' EXIT
-cp tests/ActivitiesTests.swift "$TEST_DIR/main.swift"
-swiftc -swift-version 5 -module-name Veylit -target arm64-apple-macosx14.0 \
-  $(ls src/*.swift | grep -v '/main.swift$') "$TEST_DIR/main.swift" -o "$TEST_DIR/VeylitTests"
-"$TEST_DIR/VeylitTests"
+SOURCES=($(ls src/*.swift | grep -v '/main.swift$'))
+for t in ActivitiesTests DropTests; do
+  mkdir -p "$TEST_DIR/$t"
+  cp "tests/$t.swift" "$TEST_DIR/$t/main.swift"
+  echo "==> $t"
+  swiftc -O -swift-version 5 -module-name Veylit -target "$(uname -m)-apple-macosx14.0" \
+    $SOURCES "$TEST_DIR/$t/main.swift" -o "$TEST_DIR/$t/run" 2>&1 | grep -E "error" || true
+  "$TEST_DIR/$t/run"
+done

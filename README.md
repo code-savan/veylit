@@ -4,11 +4,21 @@
 
 <h1 align="center">Veylit</h1>
 
-<p align="center"><b>A Dynamic Island for your Mac.</b><br>
-Music, focus, files and what's next, right where you already look.</p>
+<p align="center"><b>A Dynamic Island for your Mac. Free and open source.</b><br>
+Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right where you already look.</p>
+
+<p align="center">
+  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
+  <a href="#install">Homebrew</a> ·
+  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit-Product-Film.mp4">Watch the 60-second film</a>
+</p>
 
 <p align="center">
   macOS 14+ · Apple silicon &amp; Intel · Native Swift · ~0% CPU at rest · No accounts, no tracking
+</p>
+
+<p align="center">
+  <img src="docs/media/veylit.gif" width="720" alt="Veylit: the island opening into Now Playing, then a file dropped on the island and sent to a Windows PC">
 </p>
 
 ---
@@ -16,6 +26,31 @@ Music, focus, files and what's next, right where you already look.</p>
 Veylit turns the top of your screen into a living island. On a MacBook with a notch it wraps
 around the camera. On Macs without one it draws a virtual notch in the same place, so it
 always feels like part of the display rather than a window sitting on it.
+
+If you like it, a ⭐ helps other people find it.
+
+## Install
+
+**Download:** grab [Veylit.dmg](https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg), open it and drag Veylit to Applications.
+
+**Homebrew:**
+
+```sh
+brew install --cask code-savan/tap/veylit
+```
+
+**First launch:** Veylit is open source and self-signed rather than signed through Apple's paid
+developer programme, so macOS asks you to confirm it once:
+
+1. Open Veylit. macOS says it can't check it for malware. Click **Done**.
+2. Open **System Settings › Privacy & Security**, scroll down and click **Open Anyway** next to Veylit.
+3. Confirm with your password. That's it; it opens normally from then on.
+
+(The Homebrew install skips this step for you; see the tap's caveats.)
+
+**Updates are automatic.** Veylit checks GitHub once a day, downloads a new version, verifies it
+against the project's Ed25519 update key and installs it the next time it restarts. You can
+turn this off or check by hand in **Settings › About**.
 
 ## What it does
 
@@ -29,6 +64,7 @@ always feels like part of the display rather than a window sitting on it.
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
 | **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
 | **Focus** | 15/25/50-minute or custom sessions with a progress ring in the menu bar, pause, +5 min, and optional keep-awake. |
+| **Drop** | Send files to Windows PCs with no app on the PC. Veylit speaks Windows' built-in Nearby sharing, so the PC shows its own Accept button. Drag files to the island, let go on **Drop**, pick the PC. Encrypted, straight over your network (or Bluetooth), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
 | **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
 | **Quick Note** | One always-saved note. Pin its first line to the island as today's task. |
 | **HUDs** | Volume, brightness and charging appear in the island as they change. |
@@ -62,11 +98,16 @@ the app. The window never resizes. Pointer tracking is event-driven.
 Requires Xcode Command Line Tools (macOS 26 SDK) and CMake.
 
 ```sh
-./scripts/test.sh     # model tests
-./scripts/build.sh    # universal app + DMG → build/Veylit.app, Veylit.dmg
+./scripts/test.sh     # island + Drop test suites
+./scripts/build.sh    # universal app + DMG → build/Veylit.app, Veylit.dmg (+ Veylit.dmg.sig)
 ```
 
 No Xcode project. The app compiles with `swiftc` directly.
+
+**Signing.** `build.sh` signs with `VEYLIT_SIGN_IDENTITY` (Developer ID) when set, otherwise with
+a self-made "Veylit Self-Signed" certificate if it's in your keychain (a stable identity, so macOS
+keeps Veylit's permissions across updates), otherwise ad hoc. Releases are signed for the
+updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in `src/Updater.swift`.
 
 ### Source map
 
@@ -86,8 +127,15 @@ No Xcode project. The app compiles with `swiftc` directly.
 | `src/LockCards.swift` | Lock-screen widget |
 | `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
 | `src/Activities.swift` | Focus, note and shelf model; App Intents |
+| `src/DropWire.swift` | Drop: MS-CDP framing, Bond/ValueSet, session crypto, device certificate |
+| `src/DropNearShare.swift` | Drop: network discovery, TCP link, CDP session, Nearby sharing sender |
+| `src/DropBluetooth.swift` | Drop: Bluetooth LE beacons, RFCOMM link, OBEX Object Push |
+| `src/DropServer.swift` | Drop: expiring download links (local HTTP server, QR) |
+| `src/DropEngine.swift` | Drop: devices, transport choice, transfers, history |
+| `src/DropViews.swift` | Drop: island card, drag targets, compact progress, settings |
 | `src/Settings.swift` | Settings window |
 | `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
+| `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app on restart |
 
 ### Developer snapshots
 
@@ -115,7 +163,13 @@ With Settings → Today & Alerts → *Allow Shortcuts* on:
   public API. Screen-share detection covers macOS Screen Sharing and Zoom/Webex/Teams shares;
   sharing from a browser tab may not be detected.
 - Bluetooth battery levels come from what each device reports; some headphones don't report one.
-- Local builds are ad-hoc signed, not notarised. Pass `VEYLIT_SIGN_IDENTITY` and
+- Drop is an independent Swift implementation of Windows' Nearby sharing protocol (MS-CDP plus
+  the NearShare app layer). It's tested end-to-end against a simulated Windows receiver and the
+  crypto against OpenSSL, but **not yet against a real Windows PC**. See
+  [docs/VEYLIT-DROP.md](docs/VEYLIT-DROP.md) for what's verified and the manual test plan.
+  macOS has no Wi-Fi Direct, so the PC must share a network with the Mac or use Bluetooth.
+- Releases are self-signed, not notarised by Apple (that needs a paid developer account). macOS
+  asks you to confirm Veylit once on first launch. Pass `VEYLIT_SIGN_IDENTITY` and
   `VEYLIT_NOTARY_PROFILE` to `build.sh` for a Developer ID release.
 
 ## Licence

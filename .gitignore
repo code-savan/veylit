@@ -9,3 +9,4 @@ docs/archive-1.3/
 
 # macOS
 .DS_Store
+*.dmg.sig

@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0
+
+**New: Veylit Drop**
+- Send files from the island to Windows 10/11 PCs using Windows' built-in **Nearby sharing**, with
+  nothing installed on the PC. Windows shows its own Accept/Decline prompt.
+- Drag files over the island and it splits into **Shelf** and **Drop**; let go on Drop and pick a PC.
+  Also from Finder › Services › *Send with Veylit Drop* and `veylit://drop?path=…`.
+- Finds PCs on your network (UDP) and nearby over Bluetooth LE; connects over TCP, or over Bluetooth
+  and then moves to Wi-Fi when Windows allows it. It falls back only before the PC has been asked.
+- Encrypted end to end (ECDH P-256, AES-128-CBC, HMAC-SHA256). Files stream from disk and are
+  never loaded whole into memory.
+- Live progress, speed and time left in the island; a progress ring and percentage in the compact
+  island; a peek when a send finishes or is declined; Cancel and Retry.
+- **Download links** with a QR code for any browser on the same network (expiring, token-protected).
+- **Bluetooth file transfer** (OBEX) to paired PCs, labelled as slow.
+- Settings › Drop: connection preference, discovery, links, remembered PCs, history, privacy notes.
+- Tests: wire formats, crypto checked against OpenSSL, transfers up to 5 GB against a simulated
+  Windows receiver, link server, OBEX. See docs/VEYLIT-DROP.md.
+
+**New: automatic updates**
+- Veylit checks GitHub once a day, downloads new releases, verifies them against the project's
+  Ed25519 update key, and installs them on the next restart (or now, from Settings › About).
+- Menu bar: Check for Updates…. Settings › About: update status and two switches.
+
+**Install**
+- Homebrew: `brew install --cask code-savan/tap/veylit`.
+- Releases are signed with a stable self-made certificate, so macOS keeps Veylit's permissions
+  (Bluetooth, Calendar, Accessibility) across updates.
+
 ## 2.1.0
 
 **New**
