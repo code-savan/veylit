@@ -11,16 +11,16 @@ Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right w
   <a href="https://tryveylit.vercel.app"><b>tryveylit.vercel.app</b></a> ·
   <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
   <a href="#install">Homebrew</a> ·
-  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit-Product-Film.mp4">Watch the 60-second film</a>
+  <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit-Product-Film.mp4">Watch the film in full quality</a>
 </p>
 
 <p align="center">
   macOS 14+ · Apple silicon &amp; Intel · Native Swift · ~0% CPU at rest · No accounts, no tracking
 </p>
 
-<p align="center">
-  <img src="docs/media/veylit.gif" width="720" alt="Veylit: the island opening into Now Playing, then a file dropped on the island and sent to a Windows PC">
-</p>
+https://github.com/user-attachments/assets/1e6be894-4de5-4860-94be-f1f5c67d912d
+
+<p align="center"><sub>The 60-second film, with sound. Press play.</sub></p>
 
 ---
 
