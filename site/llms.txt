@@ -26,4 +26,4 @@ Key facts:
 ## Optional
 
 - [Full plain-text description](https://www.tryveylit.com/llms-full.txt): every feature and the FAQ
-- [Maker on X](https://x.com/SavanCode51522)
+- [Maker on X](https://x.com/iamcodesavan)
