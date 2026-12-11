@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = dropServices
         NSUpdateDynamicServices()
         if env["VEYLIT_SKIP_UPDATES"] == nil { Updater.shared.start() }
+        if env["VEYLIT_SKIP_STATS"] == nil { Stats.shared.start() }
 
         // One gentle 1 Hz clock for timers and alarms. Views that show live
         // time use their own TimelineViews, so this never redraws the island.

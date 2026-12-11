@@ -448,6 +448,7 @@ private struct LockPane: View {
 private struct AboutPane: View {
     @AppStorage("updateAutoCheck") private var autoCheck = true
     @AppStorage("updateAutoDownload") private var autoDownload = true
+    @AppStorage("shareAnonymousStats") private var shareStats = true
     var body: some View {
         let u = Updater.shared
         VStack(spacing: 10) {
@@ -464,6 +465,9 @@ private struct AboutPane: View {
                 Toggle("Download and install them", isOn: $autoDownload).disabled(!autoCheck)
             }
             .toggleStyle(.checkbox).font(.system(size: 12)).padding(.top, 2)
+            Toggle("Count this Mac anonymously", isOn: $shareStats)
+                .toggleStyle(.checkbox).font(.system(size: 12))
+                .help("Once a day Veylit sends a random ID, its version, the macOS version and the chip type, so we know how many Macs use it. Nothing about you or what you do.")
             HStack(spacing: 10) {
                 Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
                 Text("·").foregroundStyle(.tertiary)
@@ -475,7 +479,8 @@ private struct AboutPane: View {
             }
             .font(.system(size: 11)).padding(.top, 8)
             Spacer()
-            Text("MIT licensed. No accounts, no tracking. Update checks ask GitHub once a day and send nothing about you.")
+            Text("MIT licensed. No accounts, no ads, nothing about you leaves this Mac. Update checks ask GitHub once a day; the anonymous count sends a random ID and version numbers.")
+                .multilineTextAlignment(.center).frame(maxWidth: 520)
                 .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.bottom, 16)
             let _ = u.state
         }

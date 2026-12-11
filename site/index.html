@@ -334,6 +334,8 @@ footer a:hover { color: var(--ink); }
   section { padding-top: 88px; }
 }
 </style>
+<!-- Anonymous visit count (TelemetryDeck: no cookies, no IP stored). -->
+<script id="td" async src="https://cdn.telemetrydeck.com/websdk/telemetrydeck.min.js" data-app-id="C027E358-275B-4003-8E0D-41F1CA97961A"></script>
 </head>
 <body>
 
@@ -356,7 +358,7 @@ footer a:hover { color: var(--ink); }
       <a class="link hide-sm" href="#faq">FAQ</a>
       <a class="link hide-sm" href="#support">Support</a>
       <a class="link stars" href="https://github.com/code-savan/veylit" aria-label="Star Veylit on GitHub"><svg width="17" height="17"><use href="#gh"/></svg><span class="hide-sm">GitHub</span><b id="starcount"></b></a>
-      <a class="btn sm" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download><svg class="apple"><use href="#apple"/></svg>Download</a>
+      <a class="btn sm" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download="nav"><svg class="apple"><use href="#apple"/></svg>Download</a>
     </div>
   </div>
 </nav>
@@ -366,10 +368,10 @@ footer a:hover { color: var(--ink); }
     <h1>The notch,<br><span class="mark">brought to life.</span></h1>
     <p class="lede">Veylit is a free, open-source Dynamic Island for your Mac. Music, your day, your clipboard and files, plus AirDrop-style sending to Windows PCs, right where you already look.</p>
     <div class="ctas">
-      <a class="btn" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download><svg class="apple"><use href="#apple"/></svg>Download for Mac</a>
+      <a class="btn" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download="hero"><svg class="apple"><use href="#apple"/></svg>Download for Mac</a>
       <div class="term" title="Install with Homebrew">
         <span class="dollar">$</span><code id="brew">brew install --cask code-savan/tap/veylit</code>
-        <button class="copy" type="button" data-copy="brew install --cask code-savan/tap/veylit" aria-label="Copy the Homebrew command"><svg><use href="#copy"/></svg><span>Copy</span></button>
+        <button class="copy" type="button" data-copy="brew install --cask code-savan/tap/veylit" data-where="hero" aria-label="Copy the Homebrew command"><svg><use href="#copy"/></svg><span>Copy</span></button>
       </div>
     </div>
     <div class="meta"><span>Free forever</span><span>macOS 14 or later</span><span>Apple silicon &amp; Intel</span><span>5 MB</span></div>
@@ -396,7 +398,7 @@ footer a:hover { color: var(--ink); }
       <div class="feat reveal"><div class="ic" style="background:linear-gradient(140deg,#5CDB9E,#22A06B)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.6"/><rect x="16.5" y="14" width="4" height="6" rx="1.6"/></svg></div><h3>AirPods &amp; battery</h3><p>Left, right and case battery the moment they connect, and every device in one tap.</p></div>
       <div class="feat reveal"><div class="ic" style="background:linear-gradient(140deg,#B49BFF,#7A5CFF)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div><h3>Lock screen</h3><p>A stained-glass player under the clock, tinted by your album art.</p></div>
       <div class="feat reveal"><div class="ic" style="background:linear-gradient(140deg,#5CDB9E,#1FA88E)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg></div><h3>Focus</h3><p>Start a session and watch the time tick down in the menu bar.</p></div>
-      <div class="feat reveal"><div class="ic" style="background:linear-gradient(140deg,#4B4B55,#18181C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.8M6.6 6.6A16.6 16.6 0 0 0 2.5 12s3.5 7 9.5 7a9.6 9.6 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></div><h3>Private by design</h3><p>Hides itself while you share your screen. No accounts, no tracking.</p></div>
+      <div class="feat reveal"><div class="ic" style="background:linear-gradient(140deg,#4B4B55,#18181C)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3 3.8M6.6 6.6A16.6 16.6 0 0 0 2.5 12s3.5 7 9.5 7a9.6 9.6 0 0 0 4.4-1.1M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></div><h3>Private by design</h3><p>Hides itself while you share your screen. No accounts, and nothing about you leaves your Mac.</p></div>
     </div>
 
     <div class="drop reveal" id="drop">
@@ -481,10 +483,10 @@ footer a:hover { color: var(--ink); }
     <img src="media/icon-256.png" alt="Veylit app icon">
     <h2>Bring your notch to life.</h2>
     <div class="ctas">
-      <a class="btn" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download><svg class="apple"><use href="#apple"/></svg>Download for Mac</a>
+      <a class="btn" href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg" data-download="footer"><svg class="apple"><use href="#apple"/></svg>Download for Mac</a>
       <div class="term">
         <span class="dollar">$</span><code>brew install --cask code-savan/tap/veylit</code>
-        <button class="copy" type="button" data-copy="brew install --cask code-savan/tap/veylit" aria-label="Copy the Homebrew command"><svg><use href="#copy"/></svg><span>Copy</span></button>
+        <button class="copy" type="button" data-copy="brew install --cask code-savan/tap/veylit" data-where="footer" aria-label="Copy the Homebrew command"><svg><use href="#copy"/></svg><span>Copy</span></button>
       </div>
     </div>
   </div>
@@ -498,10 +500,34 @@ footer a:hover { color: var(--ink); }
 </footer>
 
 <script>
+// Anonymous click counts (download, Homebrew copy, support), sent to TelemetryDeck
+// with a random per-visit ID. No cookies, nothing personal.
+var track = (function () {
+  var tag = document.getElementById("td"), app = tag && tag.getAttribute("data-app-id");
+  if (!app || app === "WEB_APP_ID" || !window.fetch) return function () {};
+  var visit;
+  try { visit = sessionStorage.getItem("vv") || (sessionStorage.setItem("vv", String(Math.random()).slice(2) + Date.now()), sessionStorage.getItem("vv")); } catch (e) { visit = String(Math.random()).slice(2); }
+  var test = /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
+  return function (type, where) {
+    fetch("https://nom.telemetrydeck.com/v2/namespace/com.codesavan/", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify([{ appID: app, clientUser: visit, sessionID: visit, type: type, isTestMode: test,
+        payload: { where: where || "", page: location.pathname, referrer: document.referrer ? new URL(document.referrer).hostname : "" } }])
+    }).catch(function () {});
+  };
+})();
+document.querySelectorAll("[data-download]").forEach(function (a) {
+  a.addEventListener("click", function () { track("Website.downloadClicked", a.getAttribute("data-download")); });
+});
+document.querySelectorAll('a[href*="selar.com/showlove"]').forEach(function (a) {
+  a.addEventListener("click", function () { track("Website.supportClicked"); });
+});
+
 // Copy the Homebrew command
 document.querySelectorAll("[data-copy]").forEach(function (b) {
   b.addEventListener("click", function () {
     var text = b.getAttribute("data-copy");
+    track("Website.brewCopied", b.getAttribute("data-where"));
     var done = function () {
       var label = b.querySelector("span"), icon = b.querySelector("use");
       b.classList.add("done"); label.textContent = "Copied"; icon.setAttribute("href", "#check");

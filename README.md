@@ -16,7 +16,7 @@ Music, focus, files, your day, and AirDrop-style sending to Windows PCs, right w
 </p>
 
 <p align="center">
-  macOS 14+ · Apple silicon &amp; Intel · Native Swift · ~0% CPU at rest · No accounts, no tracking
+  macOS 14+ · Apple silicon &amp; Intel · Native Swift · ~0% CPU at rest · No accounts, no ads
 </p>
 
 https://github.com/user-attachments/assets/1e6be894-4de5-4860-94be-f1f5c67d912d
@@ -149,6 +149,7 @@ updater with an Ed25519 key (`scripts/sign_update.swift`); its public half is in
 | `src/Settings.swift` | Settings window |
 | `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
 | `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app on restart |
+| `src/Stats.swift` | Anonymous daily count (TelemetryDeck), with an off switch |
 
 ### Developer snapshots
 
@@ -159,6 +160,22 @@ defaults write app.veylit.mac debugURLs -bool YES
 open "veylit://debug/demo"
 open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 ```
+
+## Privacy
+
+Veylit runs on your Mac. Your music, calendar, clipboard, files and devices never leave it.
+
+Two things do go out:
+
+- **Update check**, once a day: a plain request to GitHub's public API for the latest release.
+- **Anonymous count**, at most once a day: so we know how many Macs actually run Veylit. It sends
+  a random install ID (hashed on your Mac, hashed again by the receiver), the event (`firstLaunch`,
+  `updated`, `active`), Veylit's version, the macOS version, the chip type and whether you installed
+  with Homebrew. It goes to [TelemetryDeck](https://telemetrydeck.com), which stores no IP addresses.
+  The code is all in [`src/Stats.swift`](src/Stats.swift).
+
+Turn the count off in **Settings › About › Count this Mac anonymously**, or run
+`defaults write app.veylit.mac shareAnonymousStats -bool NO`.
 
 ## Shortcuts app
 

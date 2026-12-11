@@ -3,7 +3,7 @@
 > Veylit is a free, open-source (MIT) Dynamic Island for the Mac. It turns the notch at the top of a MacBook screen (or a matching virtual island on Macs without a notch) into a live area for music, meetings, AirPods battery, clipboard history, a focus timer, a file shelf, a lock-screen music player, and Drop, which sends files to Windows PCs using Windows' built-in Nearby sharing with nothing installed on the PC. Native Swift, about 0% CPU at rest, macOS 14 or later, Apple silicon and Intel.
 
 Key facts:
-- Price: free, no account, no tracking. License: MIT.
+- Price: free, no account, no ads. Only an anonymous install count (can be turned off). License: MIT.
 - Current version: 2.2.0. Updates itself (Ed25519-verified updates from GitHub Releases).
 - Install: download https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg, or `brew install --cask code-savan/tap/veylit`.
 - First launch: Veylit is self-signed, not notarised by Apple, so macOS asks once: System Settings › Privacy & Security › Open Anyway. Homebrew skips this.

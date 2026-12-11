@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- **Anonymous count**: once a day Veylit sends a random, hashed install ID with its version, the
+  macOS version and the chip type, so we can see how many Macs use it. Nothing about you or what
+  you do. Turn it off in Settings › About. Details in the README under Privacy.
+
 ## 2.2.0
 
 **New: Veylit Drop**
