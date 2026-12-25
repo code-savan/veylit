@@ -401,12 +401,13 @@ struct ExpandedContent: View {
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {
-        if Activities.shared.privacy && [.today, .recent, .spaces].contains(tab) {
+        if Activities.shared.privacy && [.today, .ai, .recent, .spaces].contains(tab) {
             PrivateCard()
         } else {
             switch tab {
             case .media: MediaCard()
             case .today: TodayCard()
+            case .ai: AICard()
             case .focus: FocusCard()
             case .spaces: SpacesCard()
             case .shelf: ShelfCard()
@@ -464,6 +465,7 @@ private struct TabBar: View {
         }
         .padding(3)
         .background(Capsule().fill(Ink.well))
+        .task { await AIModel.shared.look() }   // so the dot is right when the island opens
     }
 }
 
@@ -514,6 +516,7 @@ private struct TabPill: View {
         case .focus: return Activities.shared.hasTimer
         case .shelf: return !Activities.shared.files.isEmpty
         case .today: return LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty || LiveCenter.shared.alarmDate != nil
+        case .ai: return !Activities.shared.privacy && !AIModel.shared.tasks.isEmpty
         case .media: return MediaModel.shared.playing
         default: return false
         }
@@ -521,6 +524,7 @@ private struct TabPill: View {
     private var badgeColor: Color {
         switch tab {
         case .today: return LiveCenter.shared.alarmRinging ? Ink.alarm : Ink.focus
+        case .ai: return AIModel.shared.tasks.contains(where: \.waiting) ? Ink.alarm : Ink.focus
         case .media: return MediaModel.shared.accent
         default: return Ink.focus
         }

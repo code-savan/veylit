@@ -198,6 +198,7 @@ private struct IslandPane: View {
     @AppStorage("idleMeeting") private var meeting = true
     @AppStorage("tips") private var tips = true
     @AppStorage("spacesTab") private var spaces = false
+    @AppStorage("aiTab") private var ai = true
     @AppStorage("spacesDrag") private var spacesDrag = true
     @AppStorage("spacesPictures") private var spacesPictures = false
     @AppStorage("wakeStyle") private var wakeStyle = WakeStyle.silk.rawValue
@@ -243,6 +244,12 @@ private struct IslandPane: View {
                     Text("While this is on, Veylit notices when you press and drag, so it can tell you're carrying a window to the notch. Off, it doesn't listen at all. Pictures need Screen Recording. They stay in memory on this Mac, and show each desktop as you last saw it.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            Section("AI") {
+                Toggle("Show Claude Code and Codex in the island", isOn: $ai)
+                    .onChange(of: ai) { _, on in if !on, IslandModel.shared.tab == .ai { IslandModel.shared.tab = .media } }
+                Text("While the tab is open, Veylit asks your own Claude Code and Codex how much of your limits is used. Tokens and running tasks are read from the logs they keep on this Mac, so chats on the web and tasks in the cloud aren't in those.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Living light") {
                 Toggle("Let the screen react to your Mac", isOn: $light)

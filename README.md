@@ -157,6 +157,8 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/Engines.swift` | Now-playing stream, volume/brightness/battery, calendar |
 | `src/LockCards.swift` | Lock-screen widget |
 | `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
+| `src/AIUsage.swift` | AI tab: Claude Code and Codex tokens and running tasks, from their local logs |
+| `src/AILimits.swift` | AI tab: 5-hour and weekly limits, asked from the tools themselves |
 | `src/Activities.swift` | Focus, note and shelf model; App Intents |
 | `src/DropWire.swift` | Drop: MS-CDP framing, Bond/ValueSet, session crypto, device certificate |
 | `src/DropNearShare.swift` | Drop: network discovery, TCP link, CDP session, Nearby sharing sender |
@@ -185,12 +187,15 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 Veylit runs on your Mac. Your music, calendar, clipboard history, files and devices are never uploaded.
 
-Three things do go out:
+Four things do go out:
 
 - **Link previews**, when you select a copied link in the clipboard window: Veylit visits that link to show
   the page or play a few seconds of the video, so the site sees a visit from your Mac. It uses a throwaway
   session with no cookies or sign-ins, and waits for your click on links that look private (sign-in, reset,
   invites, long codes). Turn it off in **Settings › Clipboard › Preview copied links**.
+- **AI limits**, while the AI tab is open and at most every two minutes: Veylit starts your own `claude` and `codex`
+  command-line tools and asks how much of your limits is used. They check with Anthropic and OpenAI under their own
+  sign-in, which Veylit never sees. Turn the tab off in **Settings › Island › AI**.
 - **Update check**, once a day: a plain request to GitHub's public API for the latest release.
 - **Anonymous count**, at most once a day: so we know how many Macs actually run Veylit. It sends
   a random install ID (hashed on your Mac, hashed again by the receiver), the event (`firstLaunch`,
