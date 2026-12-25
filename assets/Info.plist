@@ -44,7 +44,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Veylit controls what's playing from the island, saves your notes to the Notes app if you connect it, and asks Finder to put a file back when you undo moving it to the Trash.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Veylit shows your AirPods and other Bluetooth devices when they connect, and finds nearby PCs to send files to with Drop.</string>
+	<string>Veylit shows your AirPods and other Bluetooth devices when they connect, adjusts supported earbud settings on request, and finds nearby PCs to send files to with Drop.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_FC9F5ED42C8A._tcp</string>

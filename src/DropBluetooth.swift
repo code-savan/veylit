@@ -100,16 +100,20 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
     private static let window = 8
     private var closed = false
 
-    private init(device: IOBluetoothDevice) {
+    // Earbud controls share an existing audio connection with macOS.
+    private let keepDeviceConnected: Bool
+
+    private init(device: IOBluetoothDevice, keepDeviceConnected: Bool) {
+        self.keepDeviceConnected = keepDeviceConnected
         self.device = device
         remoteHost = device.addressString ?? "Bluetooth"
     }
 
     /// Finds `service` on the device by SDP and opens its RFCOMM channel.
     @MainActor
-    static func open(address: String, service: IOBluetoothSDPUUID, timeout: TimeInterval) async throws -> RFCOMMLink {
+    static func open(address: String, service: IOBluetoothSDPUUID, timeout: TimeInterval, keepDeviceConnected: Bool = false) async throws -> RFCOMMLink {
         guard let device = IOBluetoothDevice(addressString: address) else { throw DropError.unreachable("Bad Bluetooth address.") }
-        let link = RFCOMMLink(device: device)
+        let link = RFCOMMLink(device: device, keepDeviceConnected: keepDeviceConnected)
         try await link.connect(service: service, timeout: timeout)
         return link
     }
@@ -121,9 +125,9 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
             DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
                 self?.finishOpen(DropError.timedOut("The PC didn't answer over Bluetooth."))
             }
-            let status = device.performSDPQuery(self, uuids: [service])
-            if status != kIOReturnSuccess { finishOpen(DropError.unreachable("Couldn't query the PC over Bluetooth (\(String(format: "0x%x", status)))."), close: false) }
             self.pendingService = service
+            let status = keepDeviceConnected ? device.performSDPQuery(self) : device.performSDPQuery(self, uuids: [service])
+            if status != kIOReturnSuccess { finishOpen(DropError.unreachable("Couldn't query the PC over Bluetooth (\(String(format: "0x%x", status)))."), close: false) }
         }
     }
     private var pendingService: IOBluetoothSDPUUID?
@@ -238,7 +242,7 @@ final class RFCOMMLink: NSObject, DropLink, IOBluetoothRFCOMMChannelDelegate, @u
         closed = true
         channel?.setDelegate(nil)
         channel?.close()
-        _ = device.closeConnection()
+        if !keepDeviceConnected { _ = device.closeConnection() }
         for item in outbox { item.done?(DropError.cancelled) }
         outbox.removeAll()
         for w in inflight { w.done?(DropError.cancelled) }
