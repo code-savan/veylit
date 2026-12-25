@@ -66,7 +66,7 @@ turn this off or check by hand in **Settings › About**.
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
-| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. Each copy remembers the page or file it came from: ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. Drag the window anywhere; click outside to close it. |
+| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. Each copy remembers the page or file it came from: ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. **Whence**, a tab in the island, shows the latest ones with their sources: turn it on in Settings › Clipboard. Drag the window anywhere; click outside to close it. |
 | **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
 | **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
@@ -149,6 +149,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
 | `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
+| `src/ClipsCard.swift` | Whence, the clipboard tab in the island |
 | `src/ClipSource.swift`, `ClipLook.swift` | Where a copy came from, and pasting it with its source |
 | `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
 | `src/Spaces.swift`, `SpaceMap.swift`, `SpacePictures.swift`, `WindowDrag.swift` | The Desktops tab: reading and changing desktops, its card, pictures, carrying windows |

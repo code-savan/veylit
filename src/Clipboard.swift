@@ -627,6 +627,21 @@ final class ClipboardController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { MainActor.assumeIsolated { Self.pressPaste() } }
     }
 
+    /// The same from the island's Clipboard tab. The island never takes the front, so the app you're in is the one to paste into.
+    func pasteFromIsland(_ item: ClipItem, as style: PasteStyle) {
+        let target = NSWorkspace.shared.frontmostApplication, note = NoteWindow.shared.isKey
+        ClipboardModel.shared.copy(item, as: style)
+        haptic()
+        IslandController.shared?.collapse()
+        if note { NoteWindow.shared.pasteClip(); return }
+        guard AXIsProcessTrusted() else {
+            LiveCenter.shared.post(title: "Copied", detail: "Press ⌘V to paste. Allow Accessibility in Settings to paste automatically.", kind: "clipboard", notify: false)
+            return
+        }
+        target?.activate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated { Self.pressPaste() } }
+    }
+
     private static func pressPaste() {
         let src = CGEventSource(stateID: .combinedSessionState)
         let down = CGEvent(keyboardEventSource: src, virtualKey: 9, keyDown: true)

@@ -320,7 +320,7 @@ final class IslandController {
 
     private func scroll(_ event: NSEvent) {
         guard P.gestures, event.momentumPhase.isEmpty else { return }
-        if model.mode == .expanded && (model.tab == .recent || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
+        if model.mode == .expanded && (model.tab == .recent || model.tab == .clips || model.tab == .shelf || model.tab == .today || model.tab == .devices) { return }
         if event.phase == .began || event.phase == .mayBegin { scrollX = 0; scrollY = 0; scrollConsumed = false }
         if event.phase == .ended || event.phase == .cancelled {
             withAnimation(Motion.pick(Motion.smooth)) { model.nudge = 0 }

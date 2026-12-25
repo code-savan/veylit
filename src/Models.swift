@@ -65,13 +65,14 @@ enum IslandStyle: String, CaseIterable, Identifiable {
 }
 
 enum IslandTab: String, CaseIterable, Identifiable {
-    case media, today, focus, spaces, shelf, drop, recent, devices, help
+    case media, today, focus, spaces, shelf, clips, drop, recent, devices, help
     var id: String { rawValue }
     /// Tabs shown in the tab bar. Devices opens from the battery button, help from the ?.
     static var bar: [IslandTab] {
         allCases.filter {
             switch $0 {
             case .spaces: return P.spaces
+            case .clips: return P.clipsTab
             case .drop: return P.drop
             case .recent: return P.undo
             case .devices, .help: return false
@@ -86,6 +87,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "Focus"
         case .spaces: return "Desktops"
         case .shelf: return "Shelf"
+        case .clips: return "Whence"
         case .drop: return "Drop"
         case .recent: return "Undo"
         case .devices: return "Devices"
@@ -99,6 +101,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "timer"
         case .spaces: return "square.grid.2x2.fill"
         case .shelf: return "tray.full.fill"
+        case .clips: return "quote.opening"
         case .drop: return "paperplane.fill"
         case .recent: return "arrow.uturn.backward"
         case .devices: return "headphones"
@@ -146,8 +149,8 @@ final class IslandModel {
     var compact = P.compactIsland
     /// Space either side of what's in the open island.
     var cardInset: CGFloat { compact ? 14 : 20 }
-    /// The Spaces tab makes the tab bar one icon longer.
-    private var expandedWidth: CGFloat { (compact ? 432 : 500) + (P.spaces ? 28 : 0) }
+    /// The Desktops and Clipboard tabs each make the tab bar one icon longer.
+    private var expandedWidth: CGFloat { (compact ? 432 : 500) + (P.spaces ? 28 : 0) + (P.clipsTab ? 28 : 0) }
     var hud: HUDKind?
     var hudValue: Double = 0
     var hudCharging = false
@@ -204,7 +207,7 @@ final class IslandModel {
 
     var expandedContentHeight: CGFloat {
         if dropTargeted && P.drop { return 104 }
-        if Activities.shared.privacy && [.today, .recent, .spaces].contains(tab) { return 92 }
+        if Activities.shared.privacy && [.today, .recent, .spaces, .clips].contains(tab) { return 92 }
         switch tab {
         case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + (SecondPlayer.shared.shown == nil ? 0 : (compact ? 43 : 48)) : 72
         case .today: return TodayLayout.height
@@ -213,6 +216,7 @@ final class IslandModel {
         case .shelf: return Activities.shared.files.isEmpty ? 100 : 128
         case .drop: return DropModel.shared.cardHeight
         case .recent: return RecentCard.height
+        case .clips: return ClipsCard.height
         case .devices: return DevicesModel.shared.cardHeight
         case .help: return Help.height
         }

@@ -229,7 +229,7 @@ struct ClipRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            thumbnail
+            ClipThumb(item: item)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.label(item)).font(.system(size: 13.5)).lineLimit(1).truncationMode(item.kind == .file ? .middle : .tail)
                 HStack(spacing: 4) {
@@ -259,24 +259,6 @@ struct ClipRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("Copies it")
         .accessibilityAction { ClipboardController.shared.copyOnly(item) }
-    }
-
-    private var thumbnail: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return Group {
-            switch item.kind {
-            case .image:
-                if let img = ClipboardModel.shared.thumb(for: item) { Image(nsImage: img).resizable().scaledToFill() }
-                else { Image(systemName: "photo").foregroundStyle(item.tint) }
-            case .color: item.tint
-            case .file: Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable()
-            case .link: Image(systemName: "link").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
-            case .text: Image(systemName: "text.alignleft").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
-            }
-        }
-        .frame(width: 32, height: 32)
-        .background(shape.fill(item.kind == .text || item.kind == .link ? item.tint.opacity(0.14) : .clear))
-        .clipShape(shape)
     }
 }
 
