@@ -55,8 +55,12 @@ struct MediaCard: View {
                             }
                         }
                         .font(.system(size: 13)).foregroundStyle(Ink.secondary)
+                        if let next = NextTrack.shared.line, NextTrack.shared.after == media.title {
+                            Text("Next: \(next)").font(.system(size: 11)).foregroundStyle(Ink.tertiary).lineLimit(1)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .task(id: media.bundleID + media.title) { await NextTrack.shared.watch(media.title, in: media.bundleID) }
                     Waveform(playing: media.playing, color: media.accent).frame(width: 20, height: 16).opacity(media.playing ? 1 : 0.45)
                 }
                 ScrubberRow()
