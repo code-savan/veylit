@@ -176,7 +176,7 @@ func testCrypto() {
     let (s, subj) = sh(["openssl", "x509", "-inform", "DER", "-in", der.path, "-noout", "-subject"])
     check(s == 0 && String(decoding: subj, as: UTF8.self).contains("Ms-Cdp"), "certificate parses in OpenSSL with CN=Ms-Cdp")
     sh(["openssl", "x509", "-inform", "DER", "-in", der.path, "-out", pem.path])
-    let (vs, vout) = sh(["openssl", "verify", "-no-CApath", "-no-CAstore", "-CAfile", pem.path, pem.path])
+    let (vs, vout) = sh(["openssl", "verify", "-check_ss_sig", "-CAfile", pem.path, pem.path])
     check(vs == 0, "certificate self-signature verifies in OpenSSL (\(String(decoding: vout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)))")
     let sig = id.thumbprint(hostNonce: 11, clientNonce: 22)
     check(sig.count == 64, "thumbprint signature is raw r‖s (64 bytes)")
