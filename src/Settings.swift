@@ -418,6 +418,21 @@ private struct DevicesPane: View {
             Section {
                 Toggle("Show devices when they connect", isOn: $enabled).onChange(of: enabled) { _, v in if v { BluetoothEngine.shared.start() } }
             }
+            Section("Earbud controls") {
+                if let session = model.earbudSession {
+                    EarbudPanel(session: session, detailed: true)
+                } else {
+                    let supported = model.connected.filter { EarbudSession.supports($0) }
+                    if supported.isEmpty {
+                        Text("Connect compatible OnePlus, OPPO or realme earbuds to adjust noise control, EQ and more.").foregroundStyle(.secondary)
+                    }
+                    ForEach(supported) { device in
+                        LabeledContent(device.name) {
+                            Button("Controls") { model.openControls(device) }
+                        }
+                    }
+                }
+            }
             Section("Connected") {
                 if model.connected.isEmpty { Text("Nothing connected right now.").foregroundStyle(.secondary) }
                 ForEach(model.connected) { d in

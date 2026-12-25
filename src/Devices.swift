@@ -61,7 +61,25 @@ struct BTDevice: Identifiable, Equatable {
 @MainActor @Observable
 final class DevicesModel {
     static let shared = DevicesModel()
-    var devices: [BTDevice] = []
+    var devices: [BTDevice] = [] {
+        didSet {
+            if let selected = earbudSession?.device,
+               !devices.contains(where: { $0.id == selected.id && $0.name == selected.name && $0.connected }) {
+                earbudSession = nil
+            }
+        }
+    }
+    var earbudSession: EarbudSession? {
+        didSet { oldValue?.close() }
+    }
+
+    func openControls(_ device: BTDevice) {
+        guard earbudSession == nil, EarbudSession.supports(device),
+              connected.contains(where: { $0.id == device.id && $0.name == device.name }) else { return }
+        earbudSession = EarbudSession(device)
+        earbudSession?.connect()
+    }
+
     var lastConnected: BTDevice?
     var status = "Bluetooth devices appear here when they connect."
 
@@ -70,6 +88,7 @@ final class DevicesModel {
     var nearbyAudio: [BTDevice] { devices.filter { !$0.connected && $0.isAudio }.prefix(3).map { $0 } }
 
     var cardHeight: CGFloat {
+        if earbudSession != nil { return 196 }
         let rows = 1 + connected.count + nearbyAudio.count
         return min(196, CGFloat(rows) * 46 + (nearbyAudio.isEmpty ? 0 : 22))
     }
@@ -272,32 +291,43 @@ struct DevicesCard: View {
         let model = DevicesModel.shared
         let sys = SystemModel.shared
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 4) {
-                DeviceRow(symbol: "laptopcomputer", name: Self.macName,
-                          detail: sys.plugged ? (sys.charging ? "Charging" : "Connected to power") : "On battery") {
-                    if sys.hasBattery { LevelPill(level: sys.batteryLevel, charging: sys.plugged) }
-                }
-                ForEach(model.connected) { d in
-                    DeviceRow(symbol: d.symbol, name: d.name, detail: d.isAudio ? "Connected · audio" : "Connected") {
-                        HStack(spacing: 6) {
-                            if d.isEarbuds && (d.left != nil || d.right != nil) {
-                                LevelPill(level: d.left, label: "L"); LevelPill(level: d.right, label: "R")
-                                if d.caseLevel != nil { LevelPill(level: d.caseLevel, label: "Case") }
-                            } else if let level = d.single ?? d.lowest { LevelPill(level: level) }
-                            Button { BluetoothEngine.shared.disconnect(d.id) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.secondary) }
-                                .buttonStyle(IconButtonStyle(size: 22)).help("Disconnect")
+            if let session = model.earbudSession {
+                EarbudPanel(session: session).padding(.horizontal, 8).environment(\.colorScheme, .dark)
+            } else {
+                deviceList(model, sys)
+            }
+        }
+    }
+
+    private func deviceList(_ model: DevicesModel, _ sys: SystemModel) -> some View {
+        VStack(spacing: 4) {
+            DeviceRow(symbol: "laptopcomputer", name: Self.macName,
+                      detail: sys.plugged ? (sys.charging ? "Charging" : "Connected to power") : "On battery") {
+                if sys.hasBattery { LevelPill(level: sys.batteryLevel, charging: sys.plugged) }
+            }
+            ForEach(model.connected) { d in
+                DeviceRow(symbol: d.symbol, name: d.name, detail: d.isAudio ? "Connected · audio" : "Connected") {
+                    HStack(spacing: 6) {
+                        if d.isEarbuds && (d.left != nil || d.right != nil) {
+                            LevelPill(level: d.left, label: "L"); LevelPill(level: d.right, label: "R")
+                            if d.caseLevel != nil { LevelPill(level: d.caseLevel, label: "Case") }
+                        } else if let level = d.single ?? d.lowest { LevelPill(level: level) }
+                        if EarbudSession.supports(d) {
+                            Button("Controls") { model.openControls(d) }.buttonStyle(ChipButtonStyle())
                         }
+                        Button { BluetoothEngine.shared.disconnect(d.id) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Ink.secondary) }
+                            .buttonStyle(IconButtonStyle(size: 22)).help("Disconnect")
                     }
                 }
-                if !model.nearbyAudio.isEmpty {
-                    HStack {
-                        Text("Other devices").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.tertiary)
-                        Spacer()
-                    }.padding(.top, 4).padding(.leading, 8)
-                    ForEach(model.nearbyAudio) { d in
-                        DeviceRow(symbol: d.symbol, name: d.name, detail: "Not connected", dimmed: true) {
-                            Button("Connect") { BluetoothEngine.shared.connect(d.id) }.buttonStyle(ChipButtonStyle())
-                        }
+            }
+            if !model.nearbyAudio.isEmpty {
+                HStack {
+                    Text("Other devices").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.tertiary)
+                    Spacer()
+                }.padding(.top, 4).padding(.leading, 8)
+                ForEach(model.nearbyAudio) { d in
+                    DeviceRow(symbol: d.symbol, name: d.name, detail: "Not connected", dimmed: true) {
+                        Button("Connect") { BluetoothEngine.shared.connect(d.id) }.buttonStyle(ChipButtonStyle())
                     }
                 }
             }

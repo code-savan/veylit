@@ -66,6 +66,7 @@ turn this off or check by hand in **Settings › About**.
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
+| **Earbud controls** | For compatible OnePlus, OPPO and realme models, click the battery in the island and choose **Controls**. Adjust noise cancellation, EQ presets and supported switches. Open **Settings → Devices** for touch gestures. |
 | **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. Drag the window anywhere; click outside to close it. |
 | **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
@@ -111,6 +112,8 @@ Requires Xcode Command Line Tools (macOS 26 SDK) and CMake.
 ```
 
 No Xcode project. The app compiles with `swiftc` directly.
+
+Connect the earbuds in macOS first. Veylit opens a Classic Bluetooth (RFCOMM) control channel only when you choose **Controls** on a recognized device. Use the back button to close that channel and keep audio connected. Close other earbud controllers if the channel is busy. Available controls depend on the model and firmware.
 
 **Signing.** `build.sh` signs with `VEYLIT_SIGN_IDENTITY` (Developer ID) when set, otherwise with
 a self-made "Veylit Self-Signed" certificate if it's in your keychain (a stable identity, so macOS
