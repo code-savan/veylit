@@ -327,12 +327,21 @@ private struct StyleOption: View {
 // MARK: Now Playing
 
 private struct MediaPane: View {
+    @AppStorage("showMediaVisualizer") private var showVisualizer = true
+    @AppStorage("stillBrowserVisualizer") private var stillInBrowsers = false
     @AppStorage("hudVolume") private var volume = true
     @AppStorage("hudBrightness") private var brightness = true
     @AppStorage("hudBattery") private var battery = true
     var body: some View {
         Form {
             Section { PaneHeader(pane: .media, detail: "Works with Music, Spotify, Podcasts, browsers and most players. The island shows which app is playing.") }
+            Section("Audio visualizer") {
+                Toggle("Show audio visualizer", isOn: $showVisualizer)
+                Toggle("Keep bars still in browsers", isOn: $stillInBrowsers)
+                    .disabled(!showVisualizer)
+                Text("The browser setting includes YouTube and music sites. Hiding the bars keeps artwork and playback controls visible.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Show in the island") {
                 Toggle("Volume", isOn: $volume)
                 Toggle("Display brightness", isOn: $brightness)

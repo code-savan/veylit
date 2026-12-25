@@ -296,6 +296,24 @@ struct CapsuleSlider: View {
 
 // MARK: - Live waveform
 
+/// Only media bars follow these settings. Alarms use Waveform directly.
+struct MediaVisualizer: View {
+    @AppStorage("showMediaVisualizer") private var show = true
+    @AppStorage("stillBrowserVisualizer") private var stillInBrowsers = false
+    let width: CGFloat
+    let height: CGFloat
+    var color: Color? = nil
+
+    var body: some View {
+        if show {
+            let media = MediaModel.shared
+            Waveform(playing: media.playing, color: color ?? media.accent,
+                     animate: !(stillInBrowsers && media.isBrowser))
+                .frame(width: width, height: height)
+        }
+    }
+}
+
 /// Soft bars that move while audio plays, tinted with the artwork colour.
 ///
 /// Built on Core Animation rather than a SwiftUI timeline: the looping motion
@@ -305,11 +323,12 @@ struct Waveform: NSViewRepresentable {
     var playing: Bool
     var color: Color
     var bars = 4
+    var animate = true
 
     func makeNSView(context: Context) -> WaveformLayerView { WaveformLayerView(bars: bars) }
 
     func updateNSView(_ view: WaveformLayerView, context: Context) {
-        view.update(playing: playing && !context.environment.accessibilityReduceMotion, color: NSColor(color))
+        view.update(playing: playing && animate && !context.environment.accessibilityReduceMotion, color: NSColor(color))
         view.setAccessibilityLabel(playing ? "Playing" : "Paused")
     }
 }

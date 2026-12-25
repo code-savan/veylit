@@ -330,6 +330,22 @@ final class MediaModel {
     var error: String?
     var trackKey = ""
 
+    // Match the Now Playing source, even when a different app is in front.
+    // Browser variants and their helpers often append a dotted suffix.
+    private static let browserIDs = [
+        "com.apple.safari", "com.apple.safaritechnologypreview", "com.google.chrome",
+        "org.chromium.chromium", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+        "org.mozilla.nightly", "com.brave.browser", "com.microsoft.edgemac",
+        "company.thebrowser.browser", "company.thebrowser.dia", "app.zen-browser.zen",
+        "com.vivaldi.vivaldi", "com.operasoftware.opera", "com.operasoftware.operagx",
+        "com.kagi.kagimacos", "com.duckduckgo.macos.browser"
+    ]
+
+    var isBrowser: Bool {
+        let id = bundleID.lowercased()
+        return Self.browserIDs.contains { id == $0 || id.hasPrefix($0 + ".") }
+    }
+
     func elapsed(at date: Date = Date()) -> Double {
         let delta = rate > 0 ? date.timeIntervalSince(stamp) * rate : 0
         let value = elapsedBase + delta

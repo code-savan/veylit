@@ -9,6 +9,16 @@ MainActor.assumeIsolated {
     let spotify = "com.spotify.client", music = "com.apple.Music"
     second.isRunning = { _ in true }
 
+    for id in ["com.apple.Safari", "com.google.Chrome", "com.brave.Browser.beta",
+               "org.mozilla.firefox", "app.zen-browser.zen", "com.microsoft.edgemac.helper"] {
+        media.bundleID = id
+        check("recognizes browser playback from \(id)", media.isBrowser)
+    }
+    for id in [spotify, music, "com.apple.SafariViewService", "org.videolan.vlc", ""] {
+        media.bundleID = id
+        check("keeps normal playback for \(id)", !media.isBrowser)
+    }
+
     second.heard(spotify, title: "Kerala", artist: "Bonobo", state: "Playing")
     check("nothing extra when nothing is playing", second.shown == nil)
     media.active = true; media.bundleID = spotify
