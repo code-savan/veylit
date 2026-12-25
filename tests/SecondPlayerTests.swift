@@ -50,5 +50,28 @@ MainActor.assumeIsolated {
     check("commands only go to the two known apps", SecondPlayer.script(.toggle, for: "com.apple.finder") == nil && SecondPlayer.script(.next, for: "x\" to quit") == nil)
     check("a command never opens a closed app", SecondPlayer.script(.toggle, for: spotify)?.hasPrefix("if application id \"com.spotify.client\" is running then") == true)
 
+    let island = IslandModel.shared
+    let preference = P.defaults.object(forKey: "hideBrowserPlayback")
+    island.mode = .compact
+    media.active = true; media.playing = true; media.bundleID = "com.brave.Browser"
+    island.hideBrowserPlayback = false
+    check("browser playback appears in the compact island by default", island.compactKind == .media)
+    island.showPeek(.track)
+    check("browser track previews appear by default", island.displayMode == .peek)
+    island.hideBrowserPlayback = true
+    check("hiding browser playback removes visible artwork and previews", island.compactKind != .media && island.peek == nil)
+    island.showPeek(.track)
+    check("hidden browser playback does not open new track previews", island.displayMode == .compact)
+    island.mode = .expanded
+    check("expanded Now Playing remains available", island.displayMode == .expanded && island.relevantTab == .media)
+    island.mode = .compact
+    media.bundleID = music
+    island.showPeek(.track)
+    check("native music keeps compact artwork and track previews", island.compactKind == .media && island.displayMode == .peek)
+    media.bundleID = "com.brave.Browser"
+    check("an existing track preview disappears on browser takeover", island.displayMode == .compact)
+    island.clearPeek()
+    P.set(preference, "hideBrowserPlayback")
+
     print(failed == 0 ? "All second player checks passed." : "\(failed) failed."); exit(failed == 0 ? 0 : 1)
 }
