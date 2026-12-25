@@ -144,6 +144,12 @@ final class IslandModel {
     var style: IslandStyle = P.style
     /// The smaller size, for people who find the open island a lot.
     var compact = P.compactIsland
+    var hideBrowserPlayback = P.bool("hideBrowserPlayback", false) {
+        didSet {
+            P.set(hideBrowserPlayback, "hideBrowserPlayback")
+            if peek == .track && !showsTrackInIsland { clearPeek() }
+        }
+    }
     /// Space either side of what's in the open island.
     var cardInset: CGFloat { compact ? 14 : 20 }
     /// The Spaces tab makes the tab bar one icon longer.
@@ -163,13 +169,16 @@ final class IslandModel {
 
     var flare: CGFloat { style == .floating ? 0 : 7 }
 
+    private var showsTrackInIsland: Bool { !hideBrowserPlayback || !MediaModel.shared.isBrowser }
+
     /// What the island is actually showing. Notices, devices and new songs
     /// "peek" out of the compact island without being asked.
     var displayMode: IslandMode {
         if mode == .expanded { return .expanded }
         if peek == .privacy { return .peek }
         if Activities.shared.privacy { return .compact }
-        if peek != nil || LiveCenter.shared.visible != nil { return .peek }
+        if let peek, peek != .track || showsTrackInIsland { return .peek }
+        if LiveCenter.shared.visible != nil { return .peek }
         return .compact
     }
 
@@ -181,7 +190,7 @@ final class IslandModel {
         if DropModel.shared.activeTransfer != nil || DropModel.shared.link != nil { return .drop }
         if LiveCenter.shared.activities.first != nil { return .activity }
         if a.hasTimer { return .timer }
-        if MediaModel.shared.active && MediaModel.shared.playing { return .media }
+        if showsTrackInIsland && MediaModel.shared.active && MediaModel.shared.playing { return .media }
         if P.idleMeeting && CalendarModel.shared.minutesAway != nil { return .meeting }
         if a.taskPinned && !a.task.isEmpty { return .task }
         if !a.files.isEmpty { return .shelf }
@@ -279,6 +288,7 @@ final class IslandModel {
     func showPeek(_ kind: PeekKind, seconds: Double = 3.2) {
         guard mode != .expanded, !hovering else { return }
         if kind != .privacy && Activities.shared.privacy { return }
+        if kind == .track && !showsTrackInIsland { return }
         withAnimation(Motion.pick(Motion.grow)) { peek = kind }
         peekWork?.cancel()
         let work = DispatchWorkItem { withAnimation(Motion.pick(Motion.shrink)) { IslandModel.shared.peek = nil } }
@@ -329,6 +339,22 @@ final class MediaModel {
     var supportsSkip15 = false
     var error: String?
     var trackKey = ""
+
+    // Match the Now Playing source, even when a different app is in front.
+    // Browser variants and their helpers often append a dotted suffix.
+    private static let browserIDs = [
+        "com.apple.safari", "com.apple.safaritechnologypreview", "com.google.chrome",
+        "org.chromium.chromium", "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition",
+        "org.mozilla.nightly", "com.brave.browser", "com.microsoft.edgemac",
+        "company.thebrowser.browser", "company.thebrowser.dia", "app.zen-browser.zen",
+        "com.vivaldi.vivaldi", "com.operasoftware.opera", "com.operasoftware.operagx",
+        "com.kagi.kagimacos", "com.duckduckgo.macos.browser"
+    ]
+
+    var isBrowser: Bool {
+        let id = bundleID.lowercased()
+        return Self.browserIDs.contains { id == $0 || id.hasPrefix($0 + ".") }
+    }
 
     func elapsed(at date: Date = Date()) -> Double {
         let delta = rate > 0 ? date.timeIntervalSince(stamp) * rate : 0

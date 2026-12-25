@@ -158,7 +158,7 @@ struct CompactContent: View {
         let model = IslandModel.shared
         switch kind {
         case .media:
-            Waveform(playing: MediaModel.shared.playing, color: MediaModel.shared.accent).frame(width: 16, height: 12).transition(pop)
+            MediaVisualizer(width: 16, height: 12).transition(pop)
         case .hud:
             if model.hud == .battery {
                 Text("\(Int((model.hudValue * 100).rounded()))%").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
@@ -280,7 +280,7 @@ private struct TrackPeekRow: View {
                 Text(media.displayArtist).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Waveform(playing: media.playing, color: media.accent).frame(width: 20, height: 16)
+            MediaVisualizer(width: 20, height: 16)
         }
     }
 }

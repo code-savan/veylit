@@ -57,7 +57,7 @@ struct MediaCard: View {
                         .font(.system(size: 13)).foregroundStyle(Ink.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Waveform(playing: media.playing, color: media.accent).frame(width: 20, height: 16).opacity(media.playing ? 1 : 0.45)
+                    MediaVisualizer(width: 20, height: 16).opacity(media.playing ? 1 : 0.45)
                 }
                 ScrubberRow()
                 ControlsRow()
