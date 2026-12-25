@@ -438,6 +438,7 @@ private struct ClipboardPane: View {
     @AppStorage("clipboardHistory") private var enabled = true
     @AppStorage("clipWords") private var words = true
     @AppStorage("clipLinkPreviews") private var previews = true
+    @AppStorage("clipSources") private var sources = true
     @AppStorage("undoHistory") private var undo = true
     @AppStorage("historyHours") private var hours = 24.0
     var body: some View {
@@ -447,8 +448,9 @@ private struct ClipboardPane: View {
                 Toggle("Keep clipboard history", isOn: $enabled)
                 Toggle("Find words inside copied images", isOn: $words).disabled(!enabled)
                 Toggle("Preview copied links", isOn: $previews).disabled(!enabled)
+                Toggle("Remember where copies came from", isOn: $sources).disabled(!enabled)
                 Button("Open Clipboard History (⌃⌥V)") { ClipboardController.shared.show() }
-                AccessibilityRow(reason: "Lets Veylit paste for you. Without it, clips are copied and you press ⌘V.")
+                AccessibilityRow(reason: "Lets Veylit paste for you, and see page titles and file names for copies. Without it, clips are copied and you press ⌘V.")
             } header: { Text("Copies") } footer: {
                 Text("When you select a copied link, Veylit visits it to show the page or play a few quiet seconds of the video. It never signs in, keeps no cookies, and waits for your click on links that look private.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -460,7 +462,7 @@ private struct ClipboardPane: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Picker("Keep for", selection: $hours) { Text("24 hours").tag(24.0); Text("7 days").tag(168.0) }
+                Picker("Keep for", selection: $hours) { Text("24 hours").tag(24.0); Text("7 days").tag(168.0); Text("30 days").tag(720.0) }
                     .onChange(of: hours) { _, _ in RecentsModel.shared.prune(); ClipboardModel.shared.prune() }
                 LabeledContent("Saved now") { Text("\(ClipboardModel.shared.items.count) copies, \(RecentsModel.shared.actions.count) to undo").foregroundStyle(.secondary) }
                 Button("Clear Everything (Keep Pinned)", role: .destructive) { ClipboardModel.shared.clear(keepPinned: true); RecentsModel.shared.clear() }
