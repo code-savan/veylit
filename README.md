@@ -112,6 +112,8 @@ Requires Xcode Command Line Tools (macOS 26 SDK) and CMake.
 
 No Xcode project. The app compiles with `swiftc` directly.
 
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 **Signing.** `build.sh` signs with `VEYLIT_SIGN_IDENTITY` (Developer ID) when set, otherwise with
 a self-made "Veylit Self-Signed" certificate if it's in your keychain (a stable identity, so macOS
 keeps Veylit's permissions across updates), otherwise ad hoc. Releases are signed for the
