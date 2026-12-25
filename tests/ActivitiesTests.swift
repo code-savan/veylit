@@ -70,6 +70,7 @@ func runTests() {
     let island = IslandModel.shared
     island.geometry = IslandGeometry(hasNotch: false, notchWidth: 0, barHeight: 24)
     island.mode = .compact; island.clearPeek()
+    island.restingWidthScale = 1.0
     check(island.compactKind == .idle, "idle when nothing is happening")
     let idle = island.targetSize
     check(idle.height == 24 && idle.width == 180 + IslandModel.shared.flare * 2, "idle island is a virtual notch flush with the menu bar")
@@ -84,6 +85,38 @@ func runTests() {
     island.mode = .compact
     island.geometry = IslandGeometry(hasNotch: true, notchWidth: 200, barHeight: 32)
     check(island.targetSize.width == 200 + IslandModel.shared.flare * 2 && island.targetSize.height == 32, "on a notched Mac the island matches the notch")
+
+    // Collapsed width changes independently of the open card and previews.
+    island.geometry = IslandGeometry(hasNotch: false, notchWidth: 0, barHeight: 24)
+    island.restingWidthScale = 1
+    let normalResting = island.targetSize
+    island.mode = .expanded
+    let normalExpanded = island.targetSize
+    island.mode = .compact
+    island.showPeek(.track)
+    let normalPeek = island.targetSize
+    island.clearPeek()
+    island.restingWidthScale = 0.35
+    check(island.targetSize.width < normalResting.width, "resting slider shrinks virtual notch")
+    check(island.targetSize.height == normalResting.height, "resting slider preserves height")
+    island.mode = .expanded
+    check(island.targetSize == normalExpanded, "resting slider leaves expanded size unchanged")
+    island.mode = .compact
+    island.showPeek(.track)
+    check(island.targetSize == normalPeek, "resting slider leaves preview size unchanged")
+    island.clearPeek()
+    island.geometry = IslandGeometry(hasNotch: true, notchWidth: 200, barHeight: 32)
+    island.restingWidthScale = 0
+    check(island.restingBaseWidth == 200, "physical notch cannot be narrowed")
+    for kind in [CompactKind.idle, .media, .timer, .meeting, .activity, .task, .hud, .drop, .alarm, .privacy, .shelf] {
+        check(island.restingWing(for: kind) <= island.wing(for: kind), "minimum never enlarges wings")
+        let narrow = island.restingWing(for: kind)
+        island.restingWidthScale = 1
+        check(island.restingWing(for: kind) == island.wing(for: kind), "100 percent restores original wings")
+        check(island.restingWing(for: kind) >= narrow, "width grows monotonically")
+        island.restingWidthScale = 0
+    }
+    island.restingWidthScale = 1
 
     // Meeting links
     check(CalendarEngine.meetingURL(in: ["Join: https://us02web.zoom.us/j/123456"])?.host == "us02web.zoom.us", "finds Zoom links")

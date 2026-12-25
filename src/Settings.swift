@@ -203,6 +203,7 @@ private struct IslandPane: View {
     @AppStorage("wakeStyle") private var wakeStyle = WakeStyle.silk.rawValue
     @State private var style = P.style
     @AppStorage("compactIsland") private var compact = false
+    @AppStorage("restingWidthScale") private var restingWidthScale = 1.0
     var body: some View {
         Form {
             Section("Style") {
@@ -223,6 +224,22 @@ private struct IslandPane: View {
                         withAnimation(Motion.pick(Motion.morph)) { IslandModel.shared.compact = on }
                         IslandController.shared?.open(IslandModel.shared.tab, pinned: false)
                     }
+            }
+            Section("Resting island") {
+                LabeledContent("Collapsed width") {
+                    HStack {
+                        Slider(value: $restingWidthScale, in: 0...1, step: 0.05)
+                            .frame(width: 160)
+                        Text("\(Int(restingWidthScale * 100))%").monospacedDigit()
+                    }
+                }
+                .onChange(of: restingWidthScale) { _, value in
+                    withAnimation(Motion.pick(Motion.morph)) {
+                        IslandModel.shared.restingWidthScale = value
+                    }
+                }
+                Text("Changes the resting island only. The open card and automatic previews keep their regular sizes. Smaller settings may shorten activity text; a physical camera notch cannot shrink.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Behaviour") {
                 Toggle("Open when the pointer rests on it", isOn: $hover)
