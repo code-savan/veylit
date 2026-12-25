@@ -133,6 +133,7 @@ struct ClipboardTray: View {
                 BoardAction(title: "Delete", keys: "⌘⌫") { model.delete(item) }
                 BoardAction(title: item.pinned ? "Unpin" : "Pin", keys: "⌘P") { model.togglePin(item) }
                 BoardAction(title: "Copy", keys: "⌘↩") { c.copyOnly(item) }
+                if item.canCite { BoardAction(title: "With Source", keys: "⌥↩") { c.paste(item, as: .withSource) } }
                 BoardAction(title: model.pasteInto.map { "Paste into \($0)" } ?? "Paste", keys: "↩", main: true) { c.paste(item) }
             }
         }
@@ -170,9 +171,14 @@ private struct ClipMenu: View {
     var body: some View {
         let model = ClipboardModel.shared
         Button("Paste") { ClipboardController.shared.paste(item) }
+        if item.canCite {
+            Button("Paste with Source") { ClipboardController.shared.paste(item, as: .withSource) }
+            Button("Paste Reference") { ClipboardController.shared.paste(item, as: .reference) }
+        }
         Button("Copy") { ClipboardController.shared.copyOnly(item) }
         Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
         if let words = item.words, !words.isEmpty { Button("Copy Text in Image") { model.copyWords(item) } }
+        if item.canOpenSource { Button(item.source?.file != nil ? "Show Source in Finder" : "Open Source") { item.openSource() } }
         if item.kind == .link, let url = URL(string: item.text) { Button("Open Link") { NSWorkspace.shared.open(url) } }
         if item.kind == .file { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(item.filePaths.map { URL(fileURLWithPath: $0) }) } }
         Divider()
@@ -223,12 +229,13 @@ struct ClipRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            thumbnail
+            ClipThumb(item: item)
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.label(item)).font(.system(size: 13.5)).lineLimit(1).truncationMode(item.kind == .file ? .middle : .tail)
                 HStack(spacing: 4) {
                     if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 12, height: 12) }
                     Text(-item.date.timeIntervalSinceNow < 60 ? "Just now" : item.date.formatted(date: .omitted, time: .shortened))
+                    if let source = item.source { Text("· " + source.name).lineLimit(1).truncationMode(.middle) }
                 }
                 .font(.system(size: 11)).foregroundStyle(Ink.secondary)
             }
@@ -253,27 +260,29 @@ struct ClipRow: View {
         .accessibilityHint("Copies it")
         .accessibilityAction { ClipboardController.shared.copyOnly(item) }
     }
-
-    private var thumbnail: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        return Group {
-            switch item.kind {
-            case .image:
-                if let img = ClipboardModel.shared.thumb(for: item) { Image(nsImage: img).resizable().scaledToFill() }
-                else { Image(systemName: "photo").foregroundStyle(item.tint) }
-            case .color: item.tint
-            case .file: Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable()
-            case .link: Image(systemName: "link").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
-            case .text: Image(systemName: "text.alignleft").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
-            }
-        }
-        .frame(width: 32, height: 32)
-        .background(shape.fill(item.kind == .text || item.kind == .link ? item.tint.opacity(0.14) : .clear))
-        .clipShape(shape)
-    }
 }
 
 // MARK: - Preview
+
+/// Where it came from. Click to go back there.
+private struct SourceButton: View {
+    let item: ClipItem
+    let source: ClipSource
+    @State private var hover = false
+    var body: some View {
+        Button { item.openSource() } label: {
+            HStack(spacing: 5) {
+                Text(source.name).truncationMode(.middle).underline(hover && item.canOpenSource)
+                if let more = source.detail { Text(more).foregroundStyle(Ink.secondary).fixedSize() }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!item.canOpenSource)
+        .onHover { hover = $0 }
+        .help((source.url ?? source.file ?? source.name) + (item.canOpenSource ? "\n⌘O opens it" : ""))
+        .accessibilityLabel("Copied from \(source.name)")
+    }
+}
 
 private struct ClipPreview: View {
     let item: ClipItem
@@ -284,12 +293,13 @@ private struct ClipPreview: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             Rectangle().fill(Ink.hairline).frame(height: 1).padding(.horizontal, Space.l)
             HStack(spacing: 6) {
-                if let id = item.appBundleID, let icon = AppIcons.icon(id) {
-                    Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+                if let id = item.appBundleID, let icon = AppIcons.icon(id) { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+                if let source = item.source { SourceButton(item: item, source: source) }
+                else if let id = item.appBundleID {
                     Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? "")
                 }
-                Spacer()
-                Text(detail).foregroundStyle(Ink.secondary)
+                Spacer(minLength: Space.s)
+                Text(detail).foregroundStyle(Ink.secondary).fixedSize()
             }
             .font(.system(size: 12)).lineLimit(1)
             .padding(.horizontal, Space.l).frame(height: 38).background(WindowDragArea())

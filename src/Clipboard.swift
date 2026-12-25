@@ -26,6 +26,8 @@ struct ClipItem: Identifiable, Codable, Equatable {
     var pinned = false
     /// Words found inside an image, so search can find it. Read on this Mac.
     var words: String?
+    /// The page or file it was copied from, when that could be found.
+    var source: ClipSource?
 
     var title: String {
         switch kind {
@@ -153,6 +155,10 @@ final class ClipboardModel {
         let list = items, kind = filter          // read first, so the window still notices changes
         if let c = found, c.version == version, c.query == q, c.filter == kind { return c.list }
         let wanted = Self.plain(q), hit: (String) -> Bool = { Self.has(Self.plain($0), wanted) }
+        let hitsSource: (ClipItem) -> Bool = { item in
+            guard let s = item.source else { return false }
+            return hit(s.title ?? "") || hit(s.url ?? "") || hit(s.fileName ?? "")
+        }
         let out = list.filter { item in
             switch kind {
             case .all: break
@@ -163,7 +169,7 @@ final class ClipboardModel {
             case .colors: guard item.kind == .color else { return false }
             case .pinned: guard item.pinned else { return false }
             }
-            return q.isEmpty || hit(item.text) || item.filePaths.contains(where: hit) || item.words.map(hit) == true
+            return q.isEmpty || hit(item.text) || item.filePaths.contains(where: hit) || item.words.map(hit) == true || hitsSource(item)
         }
         .sorted { $0.pinned != $1.pinned ? $0.pinned : $0.date > $1.date }
         found = (version, q, kind, out)
@@ -188,7 +194,13 @@ final class ClipboardModel {
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         if let app, Self.excludedApps.contains(app) { return }
         guard let item = capture(pb, app: app) else { return }
-        insert(item)
+        let id = insert(item)
+        guard P.clipSources, item.kind != .file, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
+        let address = ClipLook.address(on: pb)
+        Task {
+            let source = await Task.detached(priority: .userInitiated) { ClipLook.source(app: app, pid: pid, address: address) }.value
+            if let source { setSource(source, for: id) }
+        }
     }
 
     private func capture(_ pb: NSPasteboard, app: String?) -> ClipItem? {
@@ -218,16 +230,27 @@ final class ClipboardModel {
         return nil
     }
 
-    private func insert(_ item: ClipItem) {
+    @discardableResult
+    private func insert(_ item: ClipItem) -> UUID {
+        var id = item.id
         if let i = items.firstIndex(where: { $0.kind == item.kind && $0.text == item.text && $0.filePaths == item.filePaths && item.kind != .image }) {
             var existing = items.remove(at: i)
             existing.date = Date(); existing.appBundleID = item.appBundleID ?? existing.appBundleID
+            existing.source = nil   // it may be from somewhere else this time
+            id = existing.id
             items.insert(existing, at: 0)
         } else {
             items.insert(item, at: 0)
             readWords(in: item)
         }
         trim()
+        scheduleSave()
+        return id
+    }
+
+    private func setSource(_ source: ClipSource, for id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].source = source
         scheduleSave()
     }
 
@@ -347,9 +370,14 @@ final class ClipboardModel {
 
     /// Puts the clip back on the pasteboard. Returns true if it was written.
     @discardableResult
-    func copy(_ item: ClipItem) -> Bool {
+    func copy(_ item: ClipItem, as style: PasteStyle = .plain) -> Bool {
         let pb = NSPasteboard.general
         pb.clearContents()
+        if let written = item.written(style) {
+            pb.setString(written, forType: .string)
+            ownChangeCount = pb.changeCount; changeCount = pb.changeCount
+            return true
+        }
         switch item.kind {
         case .file:
             pb.writeObjects(item.filePaths.map { URL(fileURLWithPath: $0) as NSURL })
@@ -527,12 +555,12 @@ final class ClipboardController {
     private func installKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let handled = MainActor.assumeIsolated { ClipboardController.shared.handle(keyCode: Int(event.keyCode), command: event.modifierFlags.contains(.command), shift: event.modifierFlags.contains(.shift), characters: event.charactersIgnoringModifiers) }
+            let handled = MainActor.assumeIsolated { ClipboardController.shared.handle(keyCode: Int(event.keyCode), command: event.modifierFlags.contains(.command), shift: event.modifierFlags.contains(.shift), option: event.modifierFlags.contains(.option), characters: event.charactersIgnoringModifiers) }
             return handled ? nil : event
         }
     }
 
-    private func handle(keyCode: Int, command cmd: Bool, shift: Bool, characters: String?) -> Bool {
+    private func handle(keyCode: Int, command cmd: Bool, shift: Bool, option: Bool, characters: String?) -> Bool {
         let model = ClipboardModel.shared
         guard model.visible else { return false }
         let list = model.filtered
@@ -548,6 +576,7 @@ final class ClipboardController {
             withAnimation(Motion.snappy) { model.selection = min(max(0, list.count - 1), model.selection + 1) }; return true
         case 36, 76: // return
             guard list.indices.contains(model.selection) else { return true }
+            if option { paste(list[model.selection], as: shift ? .reference : .withSource); return true }
             cmd ? copyOnly(list[model.selection]) : paste(list[model.selection]); return true
         case 48: // tab cycles the filter
             let all = ClipFilter.allCases
@@ -568,6 +597,7 @@ final class ClipboardController {
             if cmd, let ch = characters {
                 if ch == "z", model.deleted != nil { model.undoDelete(); return true }
                 if ch == "p", list.indices.contains(model.selection) { model.togglePin(list[model.selection]); return true }
+                if ch == "o", list.indices.contains(model.selection), list[model.selection].canOpenSource { list[model.selection].openSource(); return true }
                 if let n = Int(ch), (1...9).contains(n), list.indices.contains(n - 1) { paste(list[n - 1]); return true }
             }
             return false
@@ -583,8 +613,8 @@ final class ClipboardController {
 
     /// Copies the clip, hands focus back to the app you came from and presses ⌘V
     /// for you (needs Accessibility permission; otherwise it just copies).
-    func paste(_ item: ClipItem) {
-        ClipboardModel.shared.copy(item)
+    func paste(_ item: ClipItem, as style: PasteStyle = .plain) {
+        ClipboardModel.shared.copy(item, as: style)
         haptic()
         let target = previousApp
         hide()
@@ -595,6 +625,21 @@ final class ClipboardController {
         }
         target?.activate()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { MainActor.assumeIsolated { Self.pressPaste() } }
+    }
+
+    /// The same from the island's Clipboard tab. The island never takes the front, so the app you're in is the one to paste into.
+    func pasteFromIsland(_ item: ClipItem, as style: PasteStyle) {
+        let target = NSWorkspace.shared.frontmostApplication, note = NoteWindow.shared.isKey
+        ClipboardModel.shared.copy(item, as: style)
+        haptic()
+        IslandController.shared?.collapse()
+        if note { NoteWindow.shared.pasteClip(); return }
+        guard AXIsProcessTrusted() else {
+            LiveCenter.shared.post(title: "Copied", detail: "Press ⌘V to paste. Allow Accessibility in Settings to paste automatically.", kind: "clipboard", notify: false)
+            return
+        }
+        target?.activate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated { Self.pressPaste() } }
     }
 
     private static func pressPaste() {

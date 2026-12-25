@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "shelf": island?.open(.shelf)
             case "note": NoteWindow.shared.show()
             case "recent": island?.open(.recent)
+            case "clips": if P.clipsTab { island?.open(.clips) }
             case "spaces": if P.spaces { island?.open(.spaces) }
             case "drop":
                 // veylit://drop?path=/Users/me/file.pdf&path=…  stages files and opens Drop.
