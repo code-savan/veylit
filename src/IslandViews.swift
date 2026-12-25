@@ -93,13 +93,13 @@ struct CompactContent: View {
     var body: some View {
         let model = IslandModel.shared
         let kind = model.compactKind
-        let wing = model.wing(for: kind)
+        let wing = model.restingWing(for: kind)
         HStack(spacing: 0) {
             HStack(spacing: 0) { leading(kind); Spacer(minLength: 0) }
-                .padding(.leading, 10).frame(width: wing)
-            center(kind).frame(width: model.geometry.baseWidth)
+                .padding(.leading, model.restingPadding).frame(width: wing).clipped()
+            center(kind).frame(width: model.restingBaseWidth).clipped()
             HStack(spacing: 0) { Spacer(minLength: 0); trailing(kind) }
-                .padding(.trailing, 10).frame(width: wing)
+                .padding(.trailing, model.restingPadding).frame(width: wing).clipped()
         }
         .padding(.horizontal, model.flare)
         .frame(height: model.targetSize.height)

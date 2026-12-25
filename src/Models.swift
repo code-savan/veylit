@@ -144,6 +144,17 @@ final class IslandModel {
     var style: IslandStyle = P.style
     /// The smaller size, for people who find the open island a lot.
     var compact = P.compactIsland
+    // Independent width control for the resting island, not the expanded card.
+    var restingWidthScale = P.double("restingWidthScale", 1.0)
+    var restingScale: CGFloat { CGFloat(max(0, min(1, restingWidthScale))) }
+    var restingBaseWidth: CGFloat {
+        geometry.hasNotch ? geometry.baseWidth : 36 + 144 * restingScale
+    }
+    func restingWing(for kind: CompactKind) -> CGFloat {
+        let natural = wing(for: kind)
+        return natural == 0 ? 0 : min(natural, max(28, natural * restingScale))
+    }
+    var restingPadding: CGFloat { 4 + 6 * restingScale }
     /// Space either side of what's in the open island.
     var cardInset: CGFloat { compact ? 14 : 20 }
     /// The Spaces tab makes the tab bar one icon longer.
@@ -233,7 +244,7 @@ final class IslandModel {
         let g = geometry, f = flare
         switch displayMode {
         case .compact:
-            let w = g.baseWidth + wing(for: compactKind) * 2
+            let w = restingBaseWidth + restingWing(for: compactKind) * 2
             let h = style == .floating ? g.barHeight - 6 : g.barHeight
             return CGSize(width: w + f * 2, height: h)
         case .peek:

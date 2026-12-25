@@ -168,7 +168,7 @@ final class IslandController {
     /// The notch at its resting size, up to the top of the screen.
     func overNotch(_ p: CGPoint) -> Bool {
         guard !locked, !fullscreen else { return false }
-        let half = model.geometry.baseWidth / 2 + 24
+        let half = model.restingBaseWidth / 2 + 24
         return abs(p.x - centerX) <= half && p.y >= screen.frame.maxY - model.geometry.barHeight - 4 && p.y <= screen.frame.maxY
     }
 
