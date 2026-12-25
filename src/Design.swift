@@ -41,11 +41,6 @@ enum Ink {
     static let alarm = Color(red: 1.0, green: 0.62, blue: 0.24)
 }
 
-func haptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
-    guard P.haptics else { return }
-    NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-}
-
 // MARK: - Island shape
 
 /// The black island. Its top edge is flush with the screen and flares outward

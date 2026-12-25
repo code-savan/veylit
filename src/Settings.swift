@@ -143,6 +143,7 @@ private struct GeneralPane: View {
     @AppStorage("preferredDisplay") private var display = "automatic"
     @AppStorage("alwaysVisible") private var alwaysVisible = false
     @AppStorage("haptics") private var haptics = true
+    @AppStorage(TrackpadFeedbackStrength.preferenceKey) private var feedbackStrength = TrackpadFeedbackStrength.system
     @State private var launch = SMAppService.mainApp.status == .enabled
     var body: some View {
         Form {
@@ -160,6 +161,17 @@ private struct GeneralPane: View {
                 Toggle("Open Veylit at login", isOn: $launch)
                     .onChange(of: launch) { _, value in AppDelegate.shared?.syncLaunchAtLogin(value); launch = SMAppService.mainApp.status == .enabled }
                 Toggle("Gentle trackpad feedback", isOn: $haptics)
+                if TrackpadFeedbackStrength.isAvailable {
+                    Picker("Trackpad feedback strength", selection: $feedbackStrength) {
+                        Text("System Default").tag(TrackpadFeedbackStrength.system)
+                        Text("Light").tag(TrackpadFeedbackStrength.light)
+                        Text("Medium").tag(TrackpadFeedbackStrength.medium)
+                        Text("Firm").tag(TrackpadFeedbackStrength.firm)
+                    }
+                    .disabled(!haptics)
+                    Button("Try trackpad feedback") { haptic() }
+                        .disabled(!haptics)
+                }
             }
             Section("Display") {
                 Picker("Show the island on", selection: $display) {
