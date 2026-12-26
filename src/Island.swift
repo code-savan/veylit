@@ -365,6 +365,7 @@ final class IslandController {
         // The display went dark without locking (or before it locks): veil it now, lift it on wake.
         add(ws, NSWorkspace.screensDidSleepNotification) { LivingLight.shared.cover() }
         add(ws, NSWorkspace.screensDidWakeNotification) {
+            LivingLight.lock.screenLit()
             if !LockCards.isLocked { LivingLight.shared.uncover() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { MainActor.assumeIsolated { LivingLight.shared.failsafe() } }
         }
@@ -374,6 +375,7 @@ final class IslandController {
 
     private func setLocked(_ value: Bool) {
         locked = value
+        if !value { LivingLight.lock.finish() }
         if value { collapse(); panel.orderOut(nil); LivingLight.shared.cover() }
         else { layout(); LivingLight.shared.uncover(); panel.orderFrontRegardless() }
         LockCards.shared.reconcile()

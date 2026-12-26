@@ -18,6 +18,7 @@
 
 import AppKit
 import IOKit
+import IOKit.pwr_mgt
 import Metal
 import QuartzCore
 import SwiftUI
@@ -25,6 +26,8 @@ import SwiftUI
 extension P {
     static var livingLight: Bool { bool("livingLight", true) }
     static var livingLightPower: Bool { livingLight && bool("livingLightPower", true) }
+    /// Power reactions over the lock screen, and lighting the screen to show them.
+    static var livingLightLocked: Bool { livingLightPower && bool("livingLightLocked", true) }
     static var livingLightWake: Bool { livingLight && bool("livingLightWake", true) }
     static var livingLightMoments: Bool { livingLight && bool("livingLightMoments", true) }
     /// A `WakeStyle`, or "rotate" to take turns.
@@ -349,6 +352,16 @@ private final class LightPanel: NSPanel {
 @MainActor
 final class LivingLight: NSObject {
     static let shared = LivingLight()
+    /// Draws power reactions above the lock screen. It has its own window, so the
+    /// black cover that `shared` keeps up under the lock screen is left alone.
+    static let lock = LivingLight()
+
+    private var space: LockSpace?
+    private var waiting: DispatchWorkItem?
+    /// The screen was off: draw on black, then turn it off again.
+    private(set) var dim = false
+    private var dimmedAt = Date.distantPast
+    private var litAt = Date.distantPast
 
     private var renderer: LightRenderer?
     private var preparing = false
@@ -384,9 +397,118 @@ final class LivingLight: NSObject {
     /// Shows the charger going in or out. `showBattery` runs as the light
     /// reaches the island, or right away when there's no light to wait for.
     func powerChanged(plugged: Bool, showBattery: @escaping @MainActor () -> Void) {
+        let already = Self.lock.dim          // the charger moved again while the last light was on black
+        Self.lock.cancelWait()
+        if let c = IslandController.shared {
+            let locked = LockCards.isLocked
+            // macOS may light the screen for the charger before it tells anyone about it.
+            let dark = already || CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) != 0 || Self.lock.litByCharger
+            if locked || dark {
+                if P.livingLightLocked, !dark || !Self.lidClosed { Self.lock.playLocked(plugged: plugged, wake: dark) }
+                else { Self.lock.finish() }                      // never leave the black up
+                if !locked { showBattery() }
+                return
+            }
+        }
         guard P.livingLightPower, let c = IslandController.shared, !c.quietForLight, coveredAt == nil else { showBattery(); return }
         let r: LightScore.Reaction = Self.gentle ? .glow(warm: !plugged) : (plugged ? .plugIn : .unplug)
         if play(r), r == .plugIn { onArrival = showBattery } else { showBattery() }
+    }
+
+    // MARK: over the lock screen
+
+    private func cancelWait() { waiting?.cancel(); waiting = nil }
+
+    /// Lights the screen if it's off, waits until it can be seen, then plays.
+    private func playLocked(plugged: Bool, wake: Bool) {
+        renderer = renderer ?? Self.shared.renderer
+        guard renderer != nil else { Self.shared.prepare(); return }
+        if wake, let c = IslandController.shared {
+            // Black goes up while the screen is still off, so nothing else is seen when it lights.
+            guard blackout(on: c.lightScreen) else { finish(); return }
+            var id = IOPMAssertionID(0)
+            IOPMAssertionDeclareUserActivity("Veylit charging light" as CFString, kIOPMUserActiveLocal, &id)
+        }
+        // A display that was off needs a moment to fade up before anything on it is seen.
+        whenVisible(tries: 40, settle: wake ? 0.45 : 0) {
+            let light = LivingLight.lock
+            guard SystemModel.shared.plugged == plugged,
+                  light.play(LivingLight.gentle ? .glow(warm: !plugged) : (plugged ? .plugIn : .unplug)) else { light.complete(); return }
+        }
+    }
+
+    /// Runs `then` once the display is on and nothing else is being drawn; gives up after four seconds.
+    private func whenVisible(tries: Int, settle: Double, _ then: @escaping @MainActor () -> Void) {
+        guard tries > 0, let c = IslandController.shared else { finish(); return }
+        let ready = CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) == 0 && (dim || LockCards.isLocked || Self.shared.isIdle)
+        if ready && settle == 0 { waiting = nil; then(); return }
+        let work = DispatchWorkItem {
+            MainActor.assumeIsolated { LivingLight.lock.whenVisible(tries: tries - 1, settle: ready ? 0 : settle, then) }
+        }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (ready ? settle : 0.1), execute: work)
+    }
+
+    func screenLit() { litAt = Date() }
+
+    /// The screen came on a moment ago and nobody touched the Mac.
+    private var litByCharger: Bool { Date().timeIntervalSince(litAt) < 1.5 && !Self.touched(since: litAt.addingTimeInterval(-1)) }
+
+    static func touched(since: Date) -> Bool {
+        let kinds: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown, .flagsChanged]
+        let idle = kinds.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity
+        return idle < Date().timeIntervalSince(since)
+    }
+
+    /// Covers the screen in black, above the lock screen when there is one.
+    func blackout(on screen: NSScreen) -> Bool {
+        finish()
+        let p = makePanel(on: screen)
+        p.backgroundColor = .black
+        p.level = .screenSaver
+        dim = true; dimmedAt = Date()
+        if LockCards.isLocked { return raise(p) }
+        p.orderFrontRegardless()
+        return true
+    }
+
+    /// The reaction has run its course.
+    private func complete() { if dim { darken() } else { finish() } }
+
+    /// Turns the screen off again, keeping it black until it is. If someone has
+    /// started using the Mac meanwhile, the black comes away and the screen stays on.
+    private func darken() {
+        stopDrawing()
+        guard !Self.touched(since: dimmedAt) else { finish(); return }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset"); p.arguments = ["displaysleepnow"]
+        guard (try? p.run()) != nil else { finish(); return }
+        awaitDark(tries: 20)
+    }
+
+    private func awaitDark(tries: Int) {
+        guard dim else { return }
+        guard tries > 0, let c = IslandController.shared, !Self.touched(since: dimmedAt),
+              CGDisplayIsAsleep(IslandController.displayID(c.lightScreen)) == 0 else { finish(); return }
+        let work = DispatchWorkItem { MainActor.assumeIsolated { LivingLight.lock.awaitDark(tries: tries - 1) } }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: work)
+    }
+
+    private static var lidClosed: Bool {
+        let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard root != 0 else { return false }
+        defer { IOObjectRelease(root) }
+        return IORegistryEntryCreateCFProperty(root, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool ?? false
+    }
+
+    /// Moves the window above the lock screen. False if this macOS doesn't allow it.
+    func raise(_ p: NSPanel) -> Bool {
+        if space == nil { space = LockSpace() }
+        guard let space else { return false }
+        space.show(p)
+        p.orderFrontRegardless()
+        return space.holds(p)
     }
 
     /// A soft breath of light around the island: headphones connected, or the battery is low.
@@ -463,7 +585,7 @@ final class LivingLight: NSObject {
     func play(_ r: LightScore.Reaction) -> Bool {
         guard let renderer, let c = IslandController.shared else { prepare(); return false }
         let screen = c.lightScreen, size = screen.frame.size
-        let reuse = r.isWake ? panel : nil                 // keep the cover up until the first frame is ready
+        let reuse = r.isWake || dim ? panel : nil          // keep the cover up until the first frame is ready
         if reuse == nil { finish() } else { stopDrawing() }
         let p = reuse ?? makePanel(on: screen)
         p.setFrame(screen.frame, display: false)
@@ -510,16 +632,20 @@ final class LivingLight: NSObject {
         CATransaction.commit()
 
         reaction = r; started = nil; frames = 0
-        p.orderFrontRegardless()
-        guard let view = p.contentView else { finish(); return false }
-        let dl = view.displayLink(target: self, selector: #selector(tick(_:)))
+        if self === Self.lock, LockCards.isLocked {
+            guard raise(p) else { finish(); return false }
+        } else {
+            p.orderFrontRegardless()
+        }
+        // The screen's own link keeps going for a window that isn't on an ordinary desktop.
+        let dl = screen.displayLink(target: self, selector: #selector(tick(_:)))
         dl.add(to: .main, forMode: .common)
         link = dl
         // If the display never asks for frames, don't leave anything on screen.
         run += 1
         let mine = run
         DispatchQueue.main.asyncAfter(deadline: .now() + LightScore.duration(r) + 1) {
-            MainActor.assumeIsolated { if LivingLight.shared.run == mine, LivingLight.shared.reaction != nil { LivingLight.shared.finish() } }
+            MainActor.assumeIsolated { if self.run == mine, self.reaction != nil { self.complete() } }
         }
         return true
     }
@@ -530,7 +656,7 @@ final class LivingLight: NSObject {
         let begin = started ?? now
         started = begin
         let t = now - begin
-        guard t < LightScore.duration(r) else { finish(); return }
+        guard t < LightScore.duration(r) else { complete(); return }
         if t >= LightScore.arrival, let arrived = onArrival { onArrival = nil; arrived() }
         // Follow the island as it opens, so the glow keeps to its edge.
         if let pill = IslandController.shared?.lightPill {
@@ -563,6 +689,7 @@ final class LivingLight: NSObject {
         p.hasShadow = false
         p.ignoresMouseEvents = true
         p.hidesOnDeactivate = false
+        if self === Self.lock { p.canBecomeVisibleWithoutLogin = true }
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none
         p.setAccessibilityElement(false)
@@ -585,8 +712,10 @@ final class LivingLight: NSObject {
     /// Takes everything down. Nothing of this is left running.
     func finish() {
         stopDrawing()
+        cancelWait(); dim = false
         coveredAt = nil
         panel?.orderOut(nil); panel = nil
+        space?.hide()
     }
 
     var isIdle: Bool { panel == nil && link == nil && strips.isEmpty }

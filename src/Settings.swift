@@ -193,6 +193,7 @@ private struct IslandPane: View {
     @AppStorage("gestures") private var gestures = true
     @AppStorage("livingLight") private var light = true
     @AppStorage("livingLightPower") private var lightPower = true
+    @AppStorage("livingLightLocked") private var lightLocked = true
     @AppStorage("livingLightWake") private var lightWake = true
     @AppStorage("livingLightMoments") private var lightMoments = true
     @AppStorage("idleMeeting") private var meeting = true
@@ -249,6 +250,7 @@ private struct IslandPane: View {
                     .onChange(of: light) { _, on in if on { LivingLight.shared.prepare() } else { LivingLight.shared.finish() } }
                 if light {
                     Toggle("Plugging in and unplugging", isOn: $lightPower)
+                    if lightPower { Toggle("Charging on the lock screen and when the screen is off", isOn: $lightLocked) }
                     Toggle("Waking and unlocking", isOn: $lightWake)
                     if lightWake {
                         Picker("Wake animation", selection: $wakeStyle) {
@@ -263,7 +265,7 @@ private struct IslandPane: View {
                         Button("Preview waking") { LivingLight.shared.previewWake() }.disabled(!lightWake)
                     }
                 }
-                Text("Light runs from your charger into the island, and the dark clears when you come back. Charging stays out of full-screen apps. Reduce Motion swaps both for a soft glow.")
+                Text("Light runs from your charger into the island, and the dark clears when you come back. Charging stays out of full-screen apps. If the screen was off, the light plays on black and the screen goes off again. Reduce Motion swaps both for a soft glow.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Macs without a notch") {
