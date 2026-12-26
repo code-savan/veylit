@@ -59,11 +59,26 @@ cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
 
 echo "==> App Intents metadata"
 if xcrun --find appintentsmetadataprocessor >/dev/null 2>&1; then
+  # The processor reads the intents from the compiler's constant values, not from
+  # the sources. This pass only type-checks, so the app's code stays as built above.
+  META="$BUILD/appintents"
+  mkdir -p "$META"
+  echo '["AppIntent","AppShortcutsProvider","AppEntity","AppEnum","EntityQuery","DynamicOptionsProvider"]' > "$META/protocols.json"
+  swiftc -typecheck -wmo -suppress-warnings -swift-version 5 -module-name Veylit \
+    -target arm64-apple-macosx14.0 \
+    -emit-const-values-path "$META/Veylit.swiftconstvalues" \
+    -Xfrontend -const-gather-protocols-file -Xfrontend "$META/protocols.json" \
+    "$ROOT"/src/*.swift
+  print -l "$ROOT"/src/*.swift > "$META/sources.txt"
+  print -l "$META/Veylit.swiftconstvalues" > "$META/constvalues.txt"
   xcrun appintentsmetadataprocessor --module-name Veylit --platform-family macOS \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" \
     --deployment-target 14.0 --target-triple arm64-apple-macosx14.0 \
     --sdk-root "$(xcrun --show-sdk-path)" --toolchain-dir "$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain" \
     --binary-file "$APP/Contents/MacOS/Veylit" --output "$APP/Contents/Resources" \
-    --source-files "$ROOT"/src/*.swift
+    --source-file-list "$META/sources.txt" --swift-const-vals-list "$META/constvalues.txt"
+  # It also succeeds when it finds nothing, so make sure the actions are there.
+  test -s "$APP/Contents/Resources/Metadata.appintents/extract.actionsdata"
 else
   echo "Native App Intents discovery requires full Xcode. veylit:// Shortcuts actions remain available."
 fi
