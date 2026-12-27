@@ -1,0 +1,75 @@
+name: Windows preview
+on:
+  push:
+    branches: [windows-preview]
+    tags: ["windows-v*"]
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet publish windows -c Release -r ${{ matrix.rid }} --self-contained -o dist
+      - name: Exercise the published island
+        shell: pwsh
+        run: |
+          $app = Start-Process ./dist/Veylit.exe -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(60000)) { $app.Kill(); throw 'Startup timed out' }
+          if ($app.ExitCode -ne 0) {
+            Get-Content smoke-error.txt -ErrorAction SilentlyContinue
+            Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime'} -MaxEvents 3 -ErrorAction SilentlyContinue | Format-List Message
+            throw "Smoke test failed with code $($app.ExitCode)"
+          }
+          if (!(Test-Path Floating.png)) { throw 'Missing smoke test output' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.rid }}
+          path: "*.png"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Veylit-${{ matrix.rid }}
+          path: dist/Veylit.exe
+          compression-level: 0
+
+  draft:
+    if: github.repository == 'aritradutta-dev/veylit' && startsWith(github.ref, 'refs/tags/windows-v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Veylit-win-*
+      - name: Stage the tested executables for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          for arch in x64 arm64; do
+            mv "Veylit-win-$arch/Veylit.exe" "Veylit-win-$arch.exe"
+          done
+          sha256sum Veylit-win-*.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --prerelease --title "Veylit for Windows · $GITHUB_REF_NAME" \
+            --notes "Preview build for Windows x64 and ARM64." Veylit-win-*.exe SHA256SUMS.txt

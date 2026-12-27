@@ -10,6 +10,7 @@ Music, focus, files, your day, and AirDrop-style sending to Windows PCs and Andr
 <p align="center">
   <a href="https://tryveylit.com"><b>tryveylit.com</b></a> ·
   <a href="https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg"><b>Download for Mac</b></a> ·
+  <a href="windows/README.md"><b>Download for Windows</b></a> ·
   <a href="#install">Homebrew</a> ·
   <a href="https://www.tryveylit.com/support">Support</a> ·
   <a href="https://github.com/code-savan/veylit/releases/download/v2.2.0/Veylit-Product-Film.mp4">Watch the film in full quality</a>
@@ -32,6 +33,10 @@ always feels like part of the display rather than a window sitting on it.
 If you like it, a ⭐ helps other people find it.
 
 ## Install
+
+**Windows preview** · [Download for Windows or install from PowerShell](windows/README.md). Native x64 and ARM64 builds include three island styles, Now Playing, Focus, local alarms, Shelf, Windows Share, quick notes and searchable text clipboard history. The feature guide below describes the Mac app.
+
+### macOS
 
 **Download:** grab [Veylit.dmg](https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg), open it and drag Veylit to Applications.
 
