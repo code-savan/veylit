@@ -195,6 +195,7 @@ final class ClipboardModel {
         if let app, Self.excludedApps.contains(app) { return }
         guard let item = capture(pb, app: app) else { return }
         let id = insert(item)
+        IslandModel.shared.copied()
         guard P.clipSources, item.kind != .file, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         let address = ClipLook.address(on: pb)
         Task {

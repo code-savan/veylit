@@ -91,6 +91,8 @@ those, download the latest version once by hand.
   in its own way, keeps its own habits, and curls up when you're away. Off until you choose one.
 - **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
 - **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
+- **The first tab follows you.** With the Clipboard tab on (Settings › Clipboard & Undo), it swaps places with Now Playing:
+  whichever happened last comes first. Tabs never move while the pointer is on the island.
 
 ## Performance
 
@@ -156,7 +158,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
 | `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
-| `src/ClipsCard.swift` | The Copies tab in the island |
+| `src/ClipsCard.swift` | The Clipboard tab in the island |
 | `src/ClipSource.swift`, `ClipLook.swift` | Where a copy came from, and pasting it with its source |
 | `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
 | `src/Spaces.swift`, `SpaceMap.swift`, `SpacePictures.swift`, `WindowDrag.swift` | The Desktops tab: reading and changing desktops, its card, pictures, carrying windows |

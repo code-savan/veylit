@@ -274,6 +274,7 @@ final class IslandController {
         guard !locked else { return }
         collapseWork?.cancel()
         if model.mode != .expanded {
+            model.reorder()
             // Open on whatever matters right now, unless the person just picked a tab.
             if !model.userChoseTab {
                 var tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)

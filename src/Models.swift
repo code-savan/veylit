@@ -87,7 +87,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "Focus"
         case .spaces: return "Desktops"
         case .shelf: return "Shelf"
-        case .clips: return "Copies"
+        case .clips: return "Clipboard"
         case .drop: return "Drop"
         case .recent: return "Undo"
         case .devices: return "Devices"
@@ -101,7 +101,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "timer"
         case .spaces: return "square.grid.2x2.fill"
         case .shelf: return "tray.full.fill"
-        case .clips: return "quote.opening"
+        case .clips: return "doc.on.doc"
         case .drop: return "paperplane.fill"
         case .recent: return "arrow.uturn.backward"
         case .devices: return "headphones"
@@ -177,6 +177,9 @@ final class IslandModel {
     var nudge: CGFloat = 0           // horizontal swipe feedback
     var tabForward = true
     @ObservationIgnored var userChoseTab = false
+    /// Now Playing or Clipboard, whichever happened last. It comes first in the tab bar, and the other one second.
+    private(set) var lead: IslandTab = .media
+    @ObservationIgnored private var copiedAt = Date.distantPast
 
     @ObservationIgnored private var hudWork: DispatchWorkItem?
     @ObservationIgnored private var peekWork: DispatchWorkItem?
@@ -289,10 +292,38 @@ final class IslandModel {
     var relevantTab: IslandTab {
         if LiveCenter.shared.alarmRinging || !LiveCenter.shared.activities.isEmpty { return .today }
         if let start = CalendarModel.shared.start, start.timeIntervalSinceNow < 600, (CalendarModel.shared.end ?? start) > Date() { return .today }
+        if freshLead() == .clips, Date().timeIntervalSince(copiedAt) < Self.copyLeads { return .clips }
         if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
         if MediaModel.shared.playing { return .media }
         if Activities.shared.hasTimer { return .focus }
         return tab == .devices || tab == .help ? .media : tab
+    }
+
+    // MARK: the first tab
+
+    /// How long a copy stays ahead of something that's playing.
+    static let copyLeads = 120.0
+
+    /// The tabs in the order they show.
+    var bar: [IslandTab] {
+        let all = IslandTab.bar, front: [IslandTab] = lead == .clips ? [.clips, .media] : [.media, .clips]
+        return front.filter(all.contains) + all.filter { !front.contains($0) }
+    }
+
+    func freshLead(now: Date = Date()) -> IslandTab {
+        let media = MediaModel.shared
+        guard P.clipsTab, !Activities.shared.privacy, copiedAt > media.startedAt else { return .media }
+        let playing = media.playing || SecondPlayer.shared.shown?.playing == true
+        return playing && now.timeIntervalSince(copiedAt) >= Self.copyLeads ? .media : .clips
+    }
+
+    func copied(at date: Date = Date()) { copiedAt = date; reorder() }
+
+    /// Tabs never move under the pointer. They wait for the next time the island opens.
+    func reorder(now: Date = Date()) {
+        let next = freshLead(now: now)
+        guard next != lead, !(mode == .expanded && hovering) else { return }
+        withAnimation(Motion.pick(Motion.morph)) { lead = next }
     }
 
     // MARK: transient states
@@ -323,8 +354,8 @@ final class IslandModel {
 
     func select(_ newTab: IslandTab) {
         guard newTab != tab else { return }
-        let all = IslandTab.allCases
-        tabForward = (all.firstIndex(of: newTab) ?? 0) > (all.firstIndex(of: tab) ?? 0)
+        let all = bar
+        tabForward = (all.firstIndex(of: newTab) ?? all.count) > (all.firstIndex(of: tab) ?? all.count)
         userChoseTab = true
         withAnimation(Motion.pick(Motion.morph)) { tab = newTab }
     }
@@ -342,7 +373,15 @@ final class MediaModel {
     static let shared = MediaModel()
 
     var active = false
-    var playing = false
+    var playing = false {
+        didSet {
+            guard playing != oldValue else { return }
+            // The short silence between two songs isn't a new start.
+            if !playing { stoppedAt = Date() } else if Date().timeIntervalSince(stoppedAt) > 2 { startedAt = Date(); IslandModel.shared.reorder() }
+        }
+    }
+    @ObservationIgnored private(set) var startedAt = Date.distantPast
+    @ObservationIgnored private var stoppedAt = Date.distantPast
     var title = ""
     var artist = ""
     var album = ""

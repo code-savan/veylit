@@ -467,7 +467,7 @@ private struct TabBar: View {
     var body: some View {
         let model = IslandModel.shared
         HStack(spacing: 2) {
-            ForEach(IslandTab.bar) { tab in
+            ForEach(model.bar) { tab in
                 TabPill(tab: tab, selected: model.tab == tab, namespace: ns)
             }
         }
