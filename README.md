@@ -63,7 +63,7 @@ those, download the latest version once by hand.
 
 | | |
 |---|---|
-| **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. In Settings → Now Playing, keep the bars still in browsers, hide them everywhere, or hide browser playback in the compact island. |
+| **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. Everything else that's playing is listed below: click one to bring it up. Spotify and Music can be paused right there; for other apps macOS only allows it in the app itself, so they get a button that opens them. In Settings → Now Playing, keep the bars still in browsers, hide them everywhere, or hide browser playback in the compact island. |
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
@@ -90,7 +90,7 @@ those, download the latest version once by hand.
 - **Pets.** Pick a cat, dog, wolf, parrot, bunny or penguin in Settings, Island. Each one crosses the notch
   in its own way, keeps its own habits, and curls up when you're away. Off until you choose one.
 - **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
-- **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
+- **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing. In the list of what's playing, only app names stay.
 
 ## Performance
 
@@ -154,6 +154,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/IslandViews.swift` | Compact, peek and expanded views, header and tabs |
 | `src/Pets.swift`, `PetArt.swift` | The notch pets: how each one behaves, and how it's drawn |
 | `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
+| `src/Players.swift`, `helper/` | Every app that's playing, as a list to pick from, and the helper that reads it |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
 | `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
 | `src/ClipsCard.swift` | The Copies tab in the island |

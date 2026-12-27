@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private func clock(_ seconds: Double) -> String {
+func playerClock(_ seconds: Double) -> String {
     let n = Int(max(0, seconds.isFinite ? seconds : 0))
     return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60)
 }
@@ -36,6 +36,7 @@ struct MediaCard: View {
                       actionTitle: media.error == nil ? nil : "Reconnect", action: { MediaEngine.shared.retry() })
         } else {
             VStack(spacing: compact ? 7 : 12) {
+                if let picked = Players.shared.featured { PickedPlayerCard(player: picked) } else {
                 // Artwork, then title and artist held together as one unit.
                 HStack(alignment: .center, spacing: 14) {
                     Button { media.openApp() } label: {
@@ -61,10 +62,15 @@ struct MediaCard: View {
                 }
                 ScrubberRow()
                 ControlsRow()
-                if let other = SecondPlayer.shared.shown {
+                }
+                if !Players.shared.others.isEmpty {
+                    PlayerRows()
+                } else if Players.shared.list.isEmpty, let other = SecondPlayer.shared.shown {
                     SecondPlayerRow(track: other).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
+            .onAppear { Players.shared.enter() }
+            .onDisappear { Players.shared.leave() }
         }
     }
 }
@@ -134,12 +140,12 @@ private struct ScrubberRow: View {
         if media.duration > 0 {
             let elapsed = scrubbing ?? media.elapsed(at: Ticker.shared.now)
             HStack(spacing: 10) {
-                Text(clock(elapsed)).frame(width: 38, alignment: .leading)
+                Text(playerClock(elapsed)).frame(width: 38, alignment: .leading)
                 CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
                               onChange: { scrubbing = $0 * media.duration },
                               onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
                     .animation(scrubbing == nil ? .linear(duration: 0.5) : nil, value: elapsed)
-                Text("−" + clock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
+                Text("−" + playerClock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
             }
             .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Ink.tertiary)
             .onAppear { Ticker.shared.acquire("island") }

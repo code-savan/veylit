@@ -80,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { openSettings(); return true }
     func applicationWillTerminate(_ notification: Notification) {
         Updater.shared.installOnQuitIfReady()
-        MediaEngine.shared.stop(); Activities.shared.awake = false
+        MediaEngine.shared.stop(); Players.shared.stop(); Activities.shared.awake = false
     }
 
     private func setupStatusItem() {

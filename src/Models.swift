@@ -229,7 +229,7 @@ final class IslandModel {
         if dropTargeted && P.drop { return 104 }
         if Activities.shared.privacy && [.today, .recent, .spaces, .clips].contains(tab) { return 92 }
         switch tab {
-        case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + (SecondPlayer.shared.shown == nil ? 0 : (compact ? 43 : 48)) : 72
+        case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + mediaRows : 72
         case .today: return TodayLayout.height
         case .focus: return Activities.shared.hasTimer ? 104 : 88
         case .spaces: return SpacesModel.shared.cardHeight
@@ -240,6 +240,13 @@ final class IslandModel {
         case .devices: return DevicesModel.shared.cardHeight
         case .help: return Help.height
         }
+    }
+
+    /// The other players under the main one. Until the list is in, that's at most Spotify or Music.
+    private var mediaRows: CGFloat {
+        let gap: CGFloat = compact ? 7 : 12
+        guard Players.shared.list.isEmpty else { return Players.shared.rowsHeight(gap: gap) }
+        return SecondPlayer.shared.shown == nil ? 0 : gap + Players.rowHeight
     }
 
     /// Distance from the top of the screen to the top of the island.

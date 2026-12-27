@@ -17,7 +17,7 @@ final class SecondPlayer {
         var changed = Date()
         var app: String { bundleID == "com.spotify.client" ? "Spotify" : "Music" }
     }
-    enum Command: String { case toggle = "playpause", next = "next track" }
+    enum Command: String { case toggle = "playpause", next = "next track", previous = "previous track" }
 
     /// The apps that can be controlled on their own, and what each one calls its announcement.
     nonisolated static let announcements = ["com.spotify.client": "com.spotify.client.PlaybackStateChanged", "com.apple.Music": "com.apple.Music.playerInfo"]

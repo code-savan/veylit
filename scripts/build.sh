@@ -26,6 +26,11 @@ cp "$ADAPTER/bin/mediaremote-adapter.pl" "$STAGE_ADAPTER/"
 cp -R "$ADAPTER/build/MediaRemoteAdapter.framework" "$STAGE_ADAPTER/"
 cp "$ADAPTER/build/MediaRemoteAdapterTestClient" "$STAGE_ADAPTER/"
 
+echo "==> Building the player list helper"
+clang -dynamiclib -fobjc-arc -O2 -Wall -framework Foundation -mmacosx-version-min=14.0 \
+  -arch arm64 -arch arm64e -arch x86_64 "$ROOT/helper/PlayerList.m" -o "$APP/Contents/Resources/PlayerList.dylib"
+cp "$ROOT/helper/players.pl" "$APP/Contents/Resources/"
+
 echo "==> Compiling Swift"
 for ARCH in arm64 x86_64; do
   swiftc -O -swift-version 5 -module-name Veylit \
@@ -75,12 +80,14 @@ echo "==> Code signing"
 if [[ -n "${VEYLIT_SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapter.framework"
   codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/MediaRemoteAdapterTestClient"
+  codesign --force --options runtime --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP/Contents/Resources/PlayerList.dylib"
   codesign --force --options runtime --entitlements "$ROOT/assets/Veylit.entitlements" --sign "$VEYLIT_SIGN_IDENTITY" --timestamp "$APP"
 elif security find-identity -p codesigning 2>/dev/null | grep -q "Veylit Self-Signed"; then
-  for target in "$APP/Contents/Resources/MediaRemoteAdapter.framework" "$APP/Contents/Resources/MediaRemoteAdapterTestClient" "$APP"; do
+  for target in "$APP/Contents/Resources/MediaRemoteAdapter.framework" "$APP/Contents/Resources/MediaRemoteAdapterTestClient" "$APP/Contents/Resources/PlayerList.dylib" "$APP"; do
     codesign --force --sign "Veylit Self-Signed" --timestamp=none "$target"
   done
 else
+  codesign --force --sign - --timestamp=none "$APP/Contents/Resources/PlayerList.dylib"
   codesign --force --sign - --timestamp=none "$APP"
 fi
 codesign -v --deep "$APP"
