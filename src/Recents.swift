@@ -10,6 +10,17 @@ import CoreServices
 import Observation
 import SwiftUI
 
+extension Date {
+    func ago(now: Date = Date()) -> String {
+        let s = now.timeIntervalSince(self)
+        if s < 60 { return "Just now" }
+        if s < 3600 { return "\(Int(s / 60)) min ago" }
+        if s < 86_400 { return "\(Int(s / 3600)) hr ago" }
+        let days = Int(s / 86_400)
+        return days == 1 ? "1 day ago" : "\(days) days ago"
+    }
+}
+
 extension P {
     static var undo: Bool { bool("undoHistory", true) }
     /// How long copies and recent actions are kept: 24 hours, or 7 days.
@@ -27,14 +38,20 @@ struct RecentAction: Identifiable, Codable, Equatable {
     var moves: [Move] = []
     var date = Date()
 
-    var what: String {
+    /// What happened, and between which folders when there is only one to name.
+    var detail: String {
+        let from = Set(moves.map { ($0.from as NSString).deletingLastPathComponent })
+        let origin = from.count == 1 ? from.first.map { " from " + Self.folderName($0) } ?? "" : ""
         switch kind {
         case .quit: return "Quit"
-        case .move: return "Moved"
-        case .rename: return "Renamed"
-        case .trash: return "Trashed"
+        case .rename: return "Renamed" + (moves.first.map { " from " + ($0.from as NSString).lastPathComponent } ?? "")
+        case .trash: return "Trashed" + origin
+        case .move: return "Moved" + origin + (moves.first.map { " to " + Self.folderName(($0.to as NSString).deletingLastPathComponent) } ?? "")
         }
     }
+    private static func folderName(_ path: String) -> String { FileManager.default.displayName(atPath: path) }
+
+    func ago(now: Date = Date()) -> String { date.ago(now: now) }
     var undoTitle: String {
         switch kind {
         case .quit: return "Reopen"
@@ -78,6 +95,12 @@ struct MoveFinder {
         if inTrash(m.to) { return .trash }
         return (m.from as NSString).deletingLastPathComponent == (m.to as NSString).deletingLastPathComponent ? .rename : .move
     }
+}
+
+struct UndoFailure: Equatable {
+    var action: RecentAction
+    var index: Int
+    var reason: String
 }
 
 enum PutBack {
@@ -137,6 +160,15 @@ final class RecentsModel {
 
     /// Newest first.
     private(set) var actions: [RecentAction] = []
+    /// The last undo that didn't work, for the open island: alerts only show when it's closed.
+    private(set) var failure: UndoFailure?
+    /// The failed one keeps its row even when its file is gone and there's nothing left to undo.
+    var rows: [RecentAction] {
+        guard let failure, !actions.contains(where: { $0.id == failure.action.id }) else { return actions }
+        var list = actions
+        list.insert(failure.action, at: min(failure.index, list.count))
+        return list
+    }
 
     @ObservationIgnored private var stream: FSEventStreamRef?
     @ObservationIgnored private var regular: Set<String> = []
@@ -170,6 +202,8 @@ final class RecentsModel {
 
     func clear() { withAnimation(Motion.pick(Motion.morph)) { actions = [] }; save() }
     func remove(_ a: RecentAction) { withAnimation(Motion.pick(Motion.morph)) { actions.removeAll { $0.id == a.id } }; save() }
+
+    func forgetFailure() { if failure != nil { withAnimation(Motion.pick(Motion.morph)) { failure = nil } } }
 
     private var recording: Bool { P.undo && !shuttingDown && !Activities.shared.privacy }
 
@@ -301,20 +335,34 @@ final class RecentsModel {
 
     func undo(_ list: [RecentAction]) {
         guard !busy, !list.isEmpty else { return }
-        busy = true; haptic(); Tips.used("undo")
+        busy = true; haptic(); Tips.used("undo"); forgetFailure()
         Task {
             var done: [RecentAction] = [], problem: String?
             for a in list {
-                if let why = await undoOne(a) { problem = problem ?? why } else { done.append(a) }
+                let index = actions.firstIndex { $0.id == a.id } ?? 0
+                guard let why = await undoOne(a) else { done.append(a); continue }
+                if problem == nil {
+                    problem = why
+                    if IslandModel.shared.mode == .expanded { withAnimation(Motion.pick(Motion.morph)) { failure = UndoFailure(action: a, index: index, reason: why) } }
+                }
             }
             busy = false
             defer { if again > 0 { again -= 1; if problem == nil, !actions.isEmpty { undoLast() } else { again = 0 } } }
-            if let problem, done.isEmpty {
-                LiveCenter.shared.post(title: "Couldn't undo", detail: problem, kind: "undo", notify: false)
-            } else if let a = done.first {
-                let title = done.count > 1 ? "\(done.count) things undone" : a.kind == .quit ? "\(a.name) is back" : "Back where it was"
-                LiveCenter.shared.post(title: title, detail: problem.map { "One thing couldn't be undone. \($0)" } ?? (done.count > 1 ? done.map(\.name).joined(separator: ", ") : a.kind == .quit ? "Reopened" : a.moves.count == 1 ? (a.moves[0].from as NSString).abbreviatingWithTildeInPath : a.name), kind: "undo", notify: false)
+            tell(done, problem: problem)
+        }
+    }
+
+    /// Something that came back shows in the island; anything that didn't is put into words.
+    func tell(_ done: [RecentAction], problem: String?) {
+        if let problem, done.isEmpty {
+            LiveCenter.shared.post(title: "Couldn't undo", detail: problem, kind: "undo", notify: false)
+        } else if let a = done.first {
+            let title = done.count > 1 ? "\(done.count) things undone" : a.kind == .quit ? "\(a.name) is back" : "Back where it was"
+            if problem == nil, IslandModel.shared.showEcho(.undone(a)) {
+                AccessibilityNotification.Announcement(title).post()
+                return
             }
+            LiveCenter.shared.post(title: title, detail: problem.map { "One thing couldn't be undone. \($0)" } ?? (done.count > 1 ? done.map(\.name).joined(separator: ", ") : a.kind == .quit ? "Reopened" : a.moves.count == 1 ? (a.moves[0].from as NSString).abbreviatingWithTildeInPath : a.name), kind: "undo", notify: false)
         }
     }
 

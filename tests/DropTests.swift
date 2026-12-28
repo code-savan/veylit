@@ -681,14 +681,39 @@ Task {
     if on("ahead") { await testSendingAhead() }
     if on("end") { await testEndToEnd() }
     if on("isolated") { await testIsolated() }
-    if on("link") { await testLinkServer() }
+    if on("link") { await testLinkServer(); await testSwitchOff() }
     if on("obex") { testOBEX() }
     done.signal()
 }
-done.wait()
+while done.wait(timeout: .now()) == .timedOut { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
 try? FileManager.default.removeItem(at: tmp)
 print(failures == 0 ? "\nAll Drop tests passed." : "\n\(failures) Drop test(s) FAILED.")
 exit(failures == 0 ? 0 : 1)
+
+// MARK: - Turning Drop off
+
+@MainActor
+func testSwitchOff() async {
+    print("Turning Drop off")
+    let file = tmp.appendingPathComponent("off.txt"); try? Data("x".utf8).write(to: file)
+    let m = DropModel.shared
+    func turn(_ on: Bool) { P.set(on, Module.drop.key); Module.drop.changed() }
+    func settle(until done: () -> Bool) async { for _ in 0..<100 where !done() { try? await Task.sleep(for: .milliseconds(50)) } }
+    turn(true)
+    m.shareLink(urls: [file]); await settle { m.link != nil }
+    check(m.link != nil, "a link is being served")
+    turn(false)
+    check(m.link == nil, "turning Drop off closes it")
+    turn(true); m.shareLink(urls: [file]); turn(false); turn(true)
+    try? await Task.sleep(for: .seconds(1))
+    check(m.link == nil, "a link still being prepared never opens, even once Drop is back on")
+    m.shareLink(urls: [file]); turn(false); turn(true)
+    m.shareLink(urls: [file]); await settle { m.link != nil }
+    try? await Task.sleep(for: .milliseconds(500))
+    let served = m.link.flatMap { l in l.url.port.map { rawHTTP(UInt16($0), "GET \(l.url.path)/ HTTP/1.1\r\nHost: x\r\n\r\n") } }
+    check(served?.hasPrefix("HTTP/1.1 200") == true, "and one shared right after is really served")
+    m.stopLink(); P.set(nil, Module.drop.key)
+}
 
 // MARK: - Download link server
 

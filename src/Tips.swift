@@ -32,9 +32,9 @@ final class Tips {
     static func isUsed(_ id: String) -> Bool { P.bool("tip.\(id).used", false) }
 
     /// Picks by what's going on now. Pure, so it can be tested.
-    static func pick(musicPlaying: Bool, recentCopies: Int, undoable: Bool, drop: Bool, pet: Bool = false, shown: (String) -> Int, used: (String) -> Bool) -> Tip? {
+    static func pick(musicPlaying: Bool, recentCopies: Int, undoable: Bool, drop: Bool, notes: Bool = P.notes, pet: Bool = false, shown: (String) -> Int, used: (String) -> Bool) -> Tip? {
         var fits: [String] = []
-        if recentCopies >= 3 { fits += ["clipboard", "note"] }
+        if recentCopies >= 3 { fits += notes ? ["clipboard", "note"] : ["clipboard"] }
         if undoable { fits.append("undo") }
         if musicPlaying { fits.append("swipe") }
         if drop { fits.append("drop") }

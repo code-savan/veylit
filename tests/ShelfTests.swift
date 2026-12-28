@@ -87,8 +87,17 @@ MainActor.assumeIsolated {
     u.relock(); answer = false
     u.open(.clips) { opened += 1 }
     check(opened == 3 && asked == 4, "locking the Mac asks again")
+
+    // What a copy shows beside the notch, while the clipboard is locked and after a yes.
+    let photo = ClipItem(kind: .image, text: "Image 10×10"), file = ClipItem(kind: .file, text: "Salary.pdf", filePaths: ["/Salary.pdf"])
+    let color = ClipItem(kind: .color, text: "#FF0000"), words = ClipItem(kind: .text, text: "hello"), link = ClipItem(kind: .link, text: "https://veylit.app")
+    check(![photo, file, color, words, link].contains(where: \.showsPicture), "locked, a copy says only what kind it is")
+    check(color.kindTint == Ink.secondary && photo.kindTint == photo.tint, "and a color isn't given away by its icon")
+    answer = true; u.open(.clips) {}
+    check([photo, file, color].allSatisfy(\.showsPicture) && !words.showsPicture && !link.showsPicture, "unlocked, pictures, files and colors show again")
+    u.relock(); P.defaults.removeObject(forKey: Unlock.Place.clips.rawValue)
+    check(photo.showsPicture, "without the lock, nothing changes")
     check(Unlock.fresh(now, now: now.addingTimeInterval(299)) && !Unlock.fresh(now, now: now.addingTimeInterval(301)) && !Unlock.fresh(now, now: now.addingTimeInterval(-60)), "five minutes, and not fooled by the clock going back")
-    P.defaults.removeObject(forKey: Unlock.Place.clips.rawValue)
 
     // The smaller island, and Desktops until someone turns it on.
     check(!P.bool("spacesTab", false) && !P.spaces && !P.spacesDrag, "Desktops is off by default")

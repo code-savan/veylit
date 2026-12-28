@@ -10,8 +10,9 @@
 - Rest the pointer on the island to open it. Click it to keep it open. Press Esc to close.
 - Two-finger swipe left or right on the island to skip songs.
 - Drag a file onto the island to put it on the Shelf.
-- Press ⌃⌥V for everything you copied today, ⌃⌥N for a floating note, ⌃⌥Z to undo closing or moving something.
-- Click the **?** in the island to see every shortcut and gesture.
+- Press ⌃⌥V for everything you copied today, ⌃⌥Z to undo closing or moving something.
+- Open the **…** menu in the island to see every shortcut and gesture.
+- Turn on Now Playing, Today, Drop or Notes (⌃⌥N) in Settings when you want them.
 - Lock your Mac (⌃⌘Q) while music plays to see the lock-screen player.
 
 **Optional permissions**

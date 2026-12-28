@@ -56,6 +56,10 @@ struct ClipItem: Identifiable, Codable, Equatable {
         case .file: return Color(red: 1.0, green: 0.72, blue: 0.36)
         }
     }
+    /// Whether the closed island may show the copy itself. Behind Touch ID, it only says what kind it is.
+    @MainActor var showsPicture: Bool { kind != .text && kind != .link && !Unlock.shared.locks(.clips) }
+    /// For an icon that mustn't give the copy away: a color's own tint is what was copied.
+    var kindTint: Color { kind == .color ? Ink.secondary : tint }
 
     @MainActor var dragProvider: NSItemProvider {
         switch kind {
@@ -178,8 +182,8 @@ final class ClipboardModel {
 
     func start() {
         load()
-        let t = Timer(timeInterval: 0.5, repeats: true) { _ in MainActor.assumeIsolated { ClipboardModel.shared.poll() } }
-        t.tolerance = 0.2
+        let t = Timer(timeInterval: 0.2, repeats: true) { _ in MainActor.assumeIsolated { ClipboardModel.shared.poll() } }
+        t.tolerance = 0.05
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -195,6 +199,7 @@ final class ClipboardModel {
         if let app, Self.excludedApps.contains(app) { return }
         guard let item = capture(pb, app: app) else { return }
         let id = insert(item)
+        IslandModel.shared.showEcho(.copied(item))
         guard P.clipSources, item.kind != .file, let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return }
         let address = ClipLook.address(on: pb)
         Task {

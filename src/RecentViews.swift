@@ -1,30 +1,29 @@
 // The Undo tab: apps you quit and files you moved, renamed or trashed, newest
-// first. Click one to bring it back.
+// first, each with a button that says what bringing it back does.
 
 import AppKit
 import SwiftUI
 
 struct RecentCard: View {
-    static let height: CGFloat = 146
+    private static let row: CGFloat = 44, gap: CGFloat = 4, shown = 3, more: CGFloat = 22
+    @MainActor static var height: CGFloat {
+        let n = RecentsModel.shared.rows.count
+        guard n > 0 else { return 130 }
+        return CGFloat(min(n, shown)) * (row + gap) - gap + (n > shown ? more : 0)
+    }
 
     var body: some View {
-        let r = RecentsModel.shared
-        VStack(spacing: Space.s) {
-            if r.actions.isEmpty { empty } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: Space.s) {
-                        ForEach(r.actions.prefix(60)) { ActionTile(action: $0).transition(.scale(scale: 0.7).combined(with: .opacity)) }
-                    }
-                    .padding(.vertical, 3)
+        let r = RecentsModel.shared, rows = r.rows
+        if rows.isEmpty { empty } else {
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: Self.gap) {
+                    ForEach(rows.prefix(60)) { ActionRow(action: $0).frame(height: Self.row).transition(.opacity) }
                 }
-                .frame(height: 108)
             }
-            HStack {
-                Text(r.actions.isEmpty ? "Kept for \(P.historyHours > 24 ? "\(Int(P.historyHours / 24)) days" : "24 hours"), only on this Mac" : "Click anything to bring it back")
-                    .font(.system(size: 11)).foregroundStyle(Ink.secondary)
-                Spacer(minLength: 0)
-                Button { r.undoLast() } label: { HStack(spacing: 6) { Text("Undo Last"); Text("⌃⌥Z").fontWeight(.medium).foregroundStyle(Ink.secondary) } }.buttonStyle(ChipButtonStyle()).disabled(r.actions.isEmpty)
-            }
+            .frame(height: Self.height)
+            .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.88), .init(color: rows.count > Self.shown ? .clear : .black, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+            .onDisappear { r.forgetFailure() }
         }
     }
 
@@ -33,99 +32,60 @@ struct RecentCard: View {
             Image(systemName: "arrow.uturn.backward").font(.system(size: 20)).foregroundStyle(Ink.secondary)
             Text("Nothing to undo").font(.system(size: 13, weight: .semibold))
             Text("Apps you quit and files you move or trash in Finder wait here.").font(.system(size: 12)).foregroundStyle(Ink.secondary)
+            Text("Kept for \(P.historyHours > 24 ? "\(Int(P.historyHours / 24)) days" : "24 hours"), only on this Mac").font(.system(size: 11)).foregroundStyle(Ink.secondary)
         }
-        .frame(maxWidth: .infinity).frame(height: 108)
+        .frame(maxWidth: .infinity).frame(height: Self.height)
     }
 }
 
-private struct RecentTile<Content: View>: View {
-    var hint: String
-    var spoken: String
-    var action: () -> Void
-    @ViewBuilder var content: Content
+private struct ActionRow: View {
+    let action: RecentAction
     @State private var hover = false
     var body: some View {
-        Button(action: action) {
-            content
-                .frame(width: 112, height: 100)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover ? Ink.fillHover : Ink.fill))
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(alignment: .bottom) {
-                    if hover {
-                        Text(hint).font(.system(size: 11, weight: .semibold)).foregroundStyle(.black)
-                            .frame(maxWidth: .infinity).frame(height: 22).background(Capsule().fill(.white.opacity(0.94))).padding(5)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+        let r = RecentsModel.shared
+        let problem = r.failure.flatMap { $0.action.id == action.id ? $0.reason : nil }
+        let undoable = r.actions.contains { $0.id == action.id }
+        HStack(spacing: 10) {
+            RecentIcon(action: action).frame(width: 30, height: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(action.name).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
+                Text(problem ?? "\(action.detail) · \(action.ago())").font(.system(size: 11)).foregroundStyle(problem == nil ? Ink.secondary : Ink.alarm).lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: Space.s)
+            if undoable {
+                Button { r.undo([action]) } label: {
+                    HStack(spacing: 6) {
+                        Text(action.undoTitle)
+                        if action.id == r.actions.first?.id { Text("⌃⌥Z").fontWeight(.medium).foregroundStyle(Ink.secondary) }
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(hover ? 0.18 : 0.06), lineWidth: 0.5))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(PressScaleStyle())
-        .onHover { h in withAnimation(Motion.pick(Motion.snappy)) { hover = h } }
-        .accessibilityLabel(spoken).accessibilityHint(hint)
-    }
-}
-
-private struct TileFoot: View {
-    var icon: NSImage?
-    var text: String
-    var date: Date
-    static func ago(_ d: Date) -> String {
-        let s = Date().timeIntervalSince(d)
-        return s < 60 ? "Now" : s < 3600 ? "\(Int(s / 60))m" : s < 86_400 ? "\(Int(s / 3600))h" : "\(Int(s / 86_400))d"
-    }
-    var body: some View {
-        HStack(spacing: 4) {
-            if let icon { Image(nsImage: icon).resizable().frame(width: 12, height: 12) }
-            Text(text).lineLimit(1)
-            Spacer(minLength: 0)
-            Text(Self.ago(date)).lineLimit(1).fixedSize()
-        }
-        .font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.secondary)
-        .padding(.horizontal, 8).frame(height: 22)
-    }
-}
-
-private struct ActionTile: View {
-    let action: RecentAction
-    var body: some View {
-        let r = RecentsModel.shared
-        RecentTile(hint: action.undoTitle, spoken: "\(action.what) \(action.name)", action: { r.undo([action]) }) {
-            VStack(spacing: 0) {
-                VStack(spacing: 5) {
-                    icon.frame(width: 38, height: 38)
-                        .overlay(alignment: .bottomTrailing) {
-                            Image(systemName: symbol).font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-                                .frame(width: 16, height: 16).background(Circle().fill(Color(white: 0.28))).offset(x: 4, y: 3)
-                        }
-                    Text(action.name).font(.system(size: 11, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
-                TileFoot(icon: nil, text: action.what, date: action.date)
+                .buttonStyle(ChipButtonStyle()).accessibilityLabel("\(action.undoTitle) \(action.name)")
             }
         }
+        .padding(.horizontal, Space.s).frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(hover ? Ink.fillHover : Ink.fill))
+        .onHover { hover = $0 }
         .help(action.moves.count == 1 ? "Was \((action.moves[0].from as NSString).abbreviatingWithTildeInPath)" : action.name)
         .contextMenu {
-            Button(action.undoTitle) { r.undo([action]) }
-            let all = r.upTo(action)
-            if all.count > 1 { Button("Undo Everything Back to Here (\(all.count))") { r.undo(all) } }
-            if action.kind != .quit, let to = action.moves.first?.to { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: to)]) } }
-            Divider()
-            Button("Forget This") { r.remove(action) }
+            if undoable {
+                Button(action.undoTitle) { r.undo([action]) }
+                let all = r.upTo(action)
+                if all.count > 1 { Button("Undo Everything Back to Here (\(all.count))") { r.undo(all) } }
+                if action.kind != .quit, let to = action.moves.first?.to { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: to)]) } }
+                Divider()
+                Button("Forget This") { r.remove(action) }
+            }
         }
     }
+}
 
-    @ViewBuilder private var icon: some View {
+/// The app, or the kind of file.
+struct RecentIcon: View {
+    let action: RecentAction
+    var body: some View {
         if action.kind == .quit, let i = action.bundleID.flatMap(AppIcons.icon) { Image(nsImage: i).resizable() }
         else { Image(nsImage: NSWorkspace.shared.icon(for: .init(filenameExtension: (action.name as NSString).pathExtension) ?? .data)).resizable() }
-    }
-    private var symbol: String {
-        switch action.kind {
-        case .quit: return "xmark"
-        case .move: return "arrow.right"
-        case .rename: return "pencil"
-        case .trash: return "trash.fill"
-        }
     }
 }
 

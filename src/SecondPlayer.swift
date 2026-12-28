@@ -57,7 +57,7 @@ final class SecondPlayer {
     }
 
     func heard(_ id: String, title: String, artist: String, state: String) {
-        guard Self.announcements[id] != nil else { return }
+        guard P.music, Self.announcements[id] != nil else { return }
         guard !title.isEmpty, state != "Stopped" else { forget(id); return }
         let next = Track(bundleID: id, title: title, artist: artist, playing: state == "Playing")
         withAnimation(Motion.pick(Motion.morph)) { tracks[id] = next }
@@ -70,6 +70,8 @@ final class SecondPlayer {
         if let known = tracks[media.bundleID], known.title == media.title { return }
         tracks[media.bundleID] = Track(bundleID: media.bundleID, title: media.title, artist: media.artist, playing: media.playing)
     }
+
+    func clear() { tracks = [:] }
 
     func forget(_ id: String) {
         guard tracks[id] != nil else { return }
