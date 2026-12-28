@@ -57,15 +57,15 @@ struct TourStep {
     enum Extra { case button(String, @MainActor () -> Void), desktops, start, everything, pet }
     let scene: TourScene, title: String, detail: String, extra: Extra
 
-    @MainActor static let all: [TourStep] = [
+    @MainActor static var all: [TourStep] { [
         TourStep(scene: .music, title: "Your notch does things now",
-                 detail: "Rest the pointer at the top of the screen, or press ⌃⌥Space. Music, meetings, timers and files live there.",
+                 detail: "Rest the pointer at the top of the screen, or press \(Keys.text(1)). Music, meetings, timers and files live there.",
                  extra: .button("Open It") { IslandController.shared?.open(IslandModel.shared.tab) }),
         TourStep(scene: .send, title: "Send to Windows and Android",
                  detail: "Drag files onto the notch and pick a PC, or scan the code with a phone. Nothing to install on the other side.",
                  extra: .button("Show Drop") { IslandController.shared?.open(.drop) }),
         TourStep(scene: .copies, title: "Nothing gets lost",
-                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved. ⌃⌥N opens a note.",
+                 detail: "\(Keys.text(4)) opens a window with everything you copied today. \(Keys.text(5)) brings back an app you closed or a file you moved. \(Keys.text(2)) opens a note.",
                  extra: .button("Show Clipboard") { ClipboardController.shared.show() }),
         TourStep(scene: .desktops, title: "Move windows between desktops",
                  detail: "Drag a window to the notch and drop it on another desktop.",
@@ -77,7 +77,7 @@ struct TourStep {
         TourStep(scene: .music, title: "One last thing: keep a pet",
                  detail: "It plays in the notch when nothing's happening, and strolls past while your music plays. Change your mind any time in Settings.",
                  extra: .pet),
-    ]
+    ] }
 }
 
 private struct TourView: View {

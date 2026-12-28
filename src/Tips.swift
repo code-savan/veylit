@@ -16,14 +16,14 @@ final class Tips {
 
     private(set) var current: Tip?
     /// A new feature's name goes here once per release.
-    static let all: [Tip] = [
+    static var all: [Tip] { [
         Tip(id: "swipe", symbol: "hand.draw", text: "Swipe sideways on the notch with two fingers to change song"),
-        Tip(id: "clipboard", symbol: "doc.on.clipboard", text: "⌃⌥V shows everything you copied"),
-        Tip(id: "note", symbol: "square.and.pencil", text: "The pencil up here opens a floating note. So does ⌃⌥N"),
-        Tip(id: "undo", symbol: "arrow.uturn.backward", text: "⌃⌥Z brings back the last thing you closed or moved"),
+        Tip(id: "clipboard", symbol: "doc.on.clipboard", text: "\(Keys.text(4)) shows everything you copied"),
+        Tip(id: "note", symbol: "square.and.pencil", text: "The pencil up here opens a floating note. So does \(Keys.text(2))"),
+        Tip(id: "undo", symbol: "arrow.uturn.backward", text: "\(Keys.text(5)) brings back the last thing you closed or moved"),
         Tip(id: "drop", symbol: "paperplane", text: "Drag a file onto the notch to send it to a Windows PC or Android phone"),
         Tip(id: "pet", symbol: "pawprint", text: "A small pet can live up here. Choose one in Settings, Island"),
-    ]
+    ] }
 
     static func used(_ id: String) {
         P.set(true, "tip.\(id).used")

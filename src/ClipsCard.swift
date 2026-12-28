@@ -34,7 +34,7 @@ struct ClipsCard: View {
                         Text(P.clipSources ? "Click to paste. ⌥-click adds the source." : "Click to paste.").font(.system(size: 11)).foregroundStyle(Ink.secondary).lineLimit(1)
                         Spacer(minLength: Space.s)
                         Button { IslandController.shared?.collapse(); ClipboardController.shared.show() } label: {
-                            HStack(spacing: 6) { Text("Search All"); Text("⌃⌥V").fontWeight(.medium).foregroundStyle(Ink.secondary) }
+                            HStack(spacing: 6) { Text("Search All"); Text(Keys.text(4)).fontWeight(.medium).foregroundStyle(Ink.secondary) }
                         }
                         .buttonStyle(ChipButtonStyle())
                     }

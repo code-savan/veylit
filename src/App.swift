@@ -14,7 +14,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var clock: Timer?
-    private let hotKeys = HotKeys()
     private var showedWindowOnLaunch = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -63,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             syncLaunchAtLogin(true)
         }
         setupStatusItem()
-        hotKeys.start()
+        HotKeys.shared.start()
         VeylitShortcuts.updateAppShortcutParameters()
     }
 
@@ -97,6 +96,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.image = image
             button.setAccessibilityLabel("Veylit")
         }
+        item.menu = buildMenu()
+        statusItem = item
+    }
+
+    /// Built again when a shortcut changes, to show the new keys.
+    func refreshMenu() { statusItem?.menu = buildMenu() }
+
+    private func buildMenu() -> NSMenu {
         let menu = NSMenu()
         func add(_ title: String, _ action: Selector, _ key: String = "") { let m = menu.addItem(withTitle: title, action: action, keyEquivalent: key); m.target = self }
         add("Show Island", #selector(showIsland))
@@ -105,7 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("Open a Note", #selector(quickNote))
         add("Start Focus (25 min)", #selector(startFocus))
         add("Privacy Mode", #selector(togglePrivacy))
-        for (i, shortcut) in ["⌃⌥Space", "⌃⌥V", "⌃⌥Z", "⌃⌥N", "", "⌃⌥P"].enumerated() where !shortcut.isEmpty {
+        for (i, shortcut) in [Keys.text(1), Keys.text(4), Keys.text(5), Keys.text(2), "", Keys.text(3)].enumerated() where !shortcut.isEmpty {
             // Show the global shortcuts as hints beside each item.
             let attributed = NSMutableAttributedString(string: menu.items[i].title + "  ")
             attributed.append(NSAttributedString(string: shortcut, attributes: [.foregroundColor: NSColor.tertiaryLabelColor]))
@@ -117,8 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("Settings…", #selector(openSettingsAction), ",")
         menu.addItem(.separator())
         add("Quit Veylit", #selector(quit), "q")
-        item.menu = menu
-        statusItem = item
+        return menu
     }
 
     @objc private func openSettingsAction() { openSettings() }
@@ -206,9 +212,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-// MARK: - Global shortcuts (⌃⌥Space, ⌃⌥N, ⌃⌥P, ⌃⌥V, ⌃⌥Z)
+// MARK: - Global shortcuts (the keys are in Shortcuts.swift)
 
 final class HotKeys {
+    nonisolated(unsafe) static let shared = HotKeys()   // only used on the main thread
     private var handler: EventHandlerRef?
     private var keys: [EventHotKeyRef] = []
 
@@ -226,7 +233,9 @@ final class HotKeys {
     }
 
     /// The test copy adds ⇧⌘, so it never answers for the real one.
-    private static let modifiers = UInt32(controlKey | optionKey) | (P.testCopy ? UInt32(shiftKey | cmdKey) : 0)
+    private static let extra = P.testCopy ? UInt32(shiftKey | cmdKey) : 0
+    /// The ones macOS wouldn't give us, because another app has them.
+    private(set) var refused: Set<UInt32> = []
 
     func start() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -236,13 +245,23 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
-        for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
+        resume()
+    }
+
+    /// Lets go of every shortcut, while new keys are being chosen.
+    func pause() { for key in keys { UnregisterEventHotKey(key) }; keys = [] }
+
+    /// Takes them all again, with the keys as they are now.
+    func resume() {
+        pause(); refused = []
+        for (id, _) in Keys.actions {
+            let c = Keys.combo(id)
             var ref: EventHotKeyRef?
-            if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
+            if RegisterEventHotKey(c.key, c.mods | Self.extra, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) } else { refused.insert(id) }
         }
     }
 
-    deinit { for key in keys { UnregisterEventHotKey(key) }; if let handler { RemoveEventHandler(handler) } }
+    deinit { pause(); if let handler { RemoveEventHandler(handler) } }
 }
 
 // MARK: - Developer helpers

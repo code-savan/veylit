@@ -449,7 +449,7 @@ struct TourFrame: View {
         }.position(x: 396, y: 118)
         board.scaleEffect(0.96 + 0.04 * pop(3.95)).opacity(seen(3.95, 7.35, fade: 0.14)).position(x: 256, y: 107)
         keys(["⌘", "C"], 1.6, x: 128, y: 172)
-        keys(["⌃", "⌥", "V"], 3.6, y: 216)
+        keys(Keys.combo(4).caps, 3.6, y: 216)
         keys(["↓"], 5.3, y: 216).opacity(t < 6.6 ? 1 : 0)
         keys(["return"], 7.0, y: 216)
         pointer(at, clicks: [2.9], holds: [(0.5, 1.15)]).opacity(1 - go(3.9, 0.2))
@@ -508,7 +508,7 @@ struct TourFrame: View {
         site.position(x: 180, y: 130)
         island(Self.closed, 20) { EmptyView() }
         paper.opacity(seen(1.15, 6.35, fade: 0.16)).position(x: 392, y: 108)
-        keys(["⌃", "⌥", "N"], 0.75); keys(["esc"], 6.0)
+        keys(Keys.combo(2).caps, 0.75); keys(["esc"], 6.0)
     }
 
     @ViewBuilder private var undo: some View {
@@ -518,12 +518,12 @@ struct TourFrame: View {
             VStack(spacing: 5) { ForEach(0..<2) { j in HStack(spacing: 5) { ForEach(0..<3) { i in photo(3, UnitPoint(x: CGFloat(i) / 2, y: CGFloat(j)), zoom: i == j ? 1.5 : 2.4) } } } }.padding(8)
         }
         .scaleEffect(t < 2.85 ? 1 - 0.05 * go(1.3, 0.2) : 0.95 + 0.05 * back).opacity(gone ? 1 - seen(1.35, fade: 0.15) : t < 2 ? 1 : seen(2.85, fade: 0.15)).position(x: 256, y: 118)
-        keys(["⌘", "Q"], 1.0); keys(["⌃", "⌥", "Z"], 2.6)
+        keys(["⌘", "Q"], 1.0); keys(Keys.combo(5).caps, 2.6)
         island(value([(0, Self.closed), (5.25, Self.wide), (8.0, Self.closed)]), value([(0, 20), (5.25, 130), (8.0, 20)])) {
             card(6) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) { tile("map.fill", .green, "Maps", "Quit", "3m"); tile("doc.fill", .blue, "Invoice.pdf", "Moved", "9m"); tile("music.note", .pink, "Music", "Quit", "20m"); Spacer() }
-                    HStack { Text("Click anything to bring it back").font(.system(size: 9)).foregroundStyle(Ink.tertiary); Spacer(); chip("Undo Last  ⌃⌥Z", size: 9) }
+                    HStack { Text("Click anything to bring it back").font(.system(size: 9)).foregroundStyle(Ink.tertiary); Spacer(); chip("Undo Last  \(Keys.text(5))", size: 9) }
                 }
             }.frame(height: 130).opacity(seen(5.4, 8.05))
         }
@@ -632,7 +632,7 @@ struct TourFrame: View {
             HStack { Image(systemName: "calendar").foregroundStyle(.purple.mix(.white, 0.45)); Text("Dinner with Ada").lineLimit(1); Spacer(); Text("25m") }.font(.system(size: 9.5, weight: .semibold)).padding(.horizontal, 11).frame(width: 230, height: 20).opacity(on ? 0 : 1)
             HStack { Image(systemName: "eye.slash.fill"); Spacer(); Text("Privacy on") }.font(.system(size: 9.5, weight: .semibold)).padding(.horizontal, 11).frame(width: 176, height: 20).opacity(on ? seen(2.0, 5.95) : 0)
         }
-        keys(["⌃", "⌥", "P"], 1.65); keys(["⌃", "⌥", "P"], 5.6)
+        keys(Keys.combo(3).caps, 1.65); keys(Keys.combo(3).caps, 5.6)
     }
 
     @ViewBuilder private var light: some View {

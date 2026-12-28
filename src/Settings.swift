@@ -172,13 +172,7 @@ private struct GeneralPane: View {
                 Toggle("Stay visible over full-screen apps", isOn: $alwaysVisible)
                     .onChange(of: alwaysVisible) { _, _ in IslandController.shared?.scheduleFullscreenCheck() }
             }
-            Section("Keyboard") {
-                LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }
-                LabeledContent("Clipboard history") { Text("⌃⌥V").monospaced() }
-                LabeledContent("Undo the last thing you closed or moved") { Text("⌃⌥Z").monospaced() }
-                LabeledContent("Floating note") { Text("⌃⌥N").monospaced() }
-                LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
-            }
+            ShortcutSection()
         }
         .formStyle(.grouped)
     }
@@ -495,7 +489,7 @@ private struct ClipboardPane: View {
     @AppStorage("historyHours") private var hours = 24.0
     var body: some View {
         Form {
-            Section { PaneHeader(pane: .clipboard, detail: "What you copied, closed and moved, ready to bring back. ⌃⌥V opens your copies. The Undo tab in the island has the rest.") }
+            Section { PaneHeader(pane: .clipboard, detail: "What you copied, closed and moved, ready to bring back. \(Keys.text(4)) opens your copies. The Undo tab in the island has the rest.") }
             Section {
                 Toggle("Keep clipboard history", isOn: $enabled)
                 Toggle("Show my latest copies in the island", isOn: $tab).disabled(!enabled)
@@ -503,7 +497,7 @@ private struct ClipboardPane: View {
                 Toggle("Find words inside copied images", isOn: $words).disabled(!enabled)
                 Toggle("Preview copied links", isOn: $previews).disabled(!enabled)
                 Toggle("Remember where copies came from", isOn: $sources).disabled(!enabled)
-                Button("Open Clipboard History (⌃⌥V)") { ClipboardController.shared.show() }
+                Button("Open Clipboard History (\(Keys.text(4)))") { ClipboardController.shared.show() }
                 AccessibilityRow(reason: "Lets Veylit paste for you, and see page titles and file names for copies. Without it, clips are copied and you press ⌘V.")
             } header: { Text("Copies") } footer: {
                 Text("When you select a copied link, Veylit visits it to show the page or play a few quiet seconds of the video. It never signs in, keeps no cookies, and waits for your click on links that look private. Where a copy came from is kept with the copy, only on this Mac. Private browser windows are left out when Veylit can tell.")
@@ -512,7 +506,7 @@ private struct ClipboardPane: View {
             Section {
                 Toggle("Remember what I close and move", isOn: $undo).onChange(of: undo) { _, _ in RecentsModel.shared.sync() }
             } header: { Text("Undo") } footer: {
-                Text("⌃⌥Z reopens the last app you quit, or puts back the last file you moved, renamed or trashed in Finder. It works for your Desktop, Documents, Downloads, Pictures, Music, Movies and iCloud Drive.")
+                Text("\(Keys.text(5)) reopens the last app you quit, or puts back the last file you moved, renamed or trashed in Finder. It works for your Desktop, Documents, Downloads, Pictures, Music, Movies and iCloud Drive.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -538,7 +532,7 @@ private struct NotesPane: View {
         Form {
             Section { PaneHeader(pane: .notes, detail: "A small floating note you can open over anything. Type, or paste a picture.") }
             Section {
-                Button("Open a Note (⌃⌥N)") { NoteWindow.shared.show() }
+                Button("Open a Note (\(Keys.text(2)))") { NoteWindow.shared.show() }
                 Picker("Start with", selection: $start) { Text("A new note").tag("new"); Text("My last note").tag("last") }
             } footer: {
                 Text("If you close the note and come back within five minutes, you carry on where you were.").font(.caption).foregroundStyle(.secondary)
@@ -584,7 +578,7 @@ private struct PrivacyPane: View {
                     PrivacyGuard.shared.manualToggle(); withAnimation { Activities.shared.privacy.toggle() }
                 }
             } footer: {
-                Text("Screen sharing is detected for macOS Screen Sharing and Zoom, Webex and Teams screen shares. Browser-based sharing may not be detected — use ⌃⌥P.")
+                Text("Screen sharing is detected for macOS Screen Sharing and Zoom, Webex and Teams screen shares. Browser-based sharing may not be detected — use \(Keys.text(3)).")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
