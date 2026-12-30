@@ -222,7 +222,7 @@ struct DropGuide: View {
         var body: some View {
             HStack(spacing: Space.m) {
                 Image(systemName: step.symbol).font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(likely ? Color.black : Ink.primary)
+                    .foregroundStyle(likely ? .color(Color.black) : Ink.primary)
                     .frame(width: 30, height: 30).background(Circle().fill(likely ? Ink.drop : Ink.fill))
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {

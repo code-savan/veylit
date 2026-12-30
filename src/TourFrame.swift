@@ -167,7 +167,7 @@ struct TourFrame: View {
     }
     private func target(_ symbol: String, _ title: String, _ detail: String, _ tint: Color, _ fill: Double, _ on: Bool) -> some View {
         VStack(spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? tint : Ink.secondary)
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? .color(tint) : Ink.secondary)
             Text(title).font(.system(size: 11.5, weight: .semibold)); Text(detail).font(.system(size: 9.5)).foregroundStyle(Ink.tertiary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -428,7 +428,7 @@ struct TourFrame: View {
                 .overlay(alignment: .bottomTrailing) { if wifi { Image(systemName: "wifi").font(.system(size: 5.5, weight: .bold)).foregroundStyle(.black).frame(width: 11, height: 11).background(Circle().fill(Ink.drop)) } }
                 .scaleEffect(down ? 0.92 : 1)
             Text(name).font(.system(size: 8.5, weight: .semibold)).fixedSize()
-            Text(detail).font(.system(size: 7.5)).foregroundStyle(wifi ? Ink.drop : Ink.tertiary).fixedSize()
+            Text(detail).font(.system(size: 7.5)).foregroundStyle(wifi ? .color(Ink.drop) : Ink.tertiary).fixedSize()
         }.frame(width: 72)
     }
 

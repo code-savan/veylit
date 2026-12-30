@@ -341,9 +341,9 @@ struct LevelPill: View {
             // Left, right and case say what they are, so they skip the battery picture and always fit.
             if label == nil {
                 Image(systemName: charging ? "bolt.fill" : batteryGlyph).font(.system(size: 11)).symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(charging ? Ink.focus : (low ? Color.red : Ink.secondary))
+                    .foregroundStyle(charging ? .color(Ink.focus) : (low ? .color(.red) : Ink.secondary))
             }
-            Text(level.map { "\($0)%" } ?? "—").monospacedDigit().foregroundStyle(low && label != nil ? Color.red : Ink.primary)
+            Text(level.map { "\($0)%" } ?? "—").monospacedDigit().foregroundStyle(low && label != nil ? .color(.red) : Ink.primary)
         }
         .font(.system(size: 11, weight: .semibold))
         .padding(.horizontal, 8).frame(height: 22)

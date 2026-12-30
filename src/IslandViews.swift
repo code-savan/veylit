@@ -15,6 +15,7 @@ struct IslandRoot: View {
         IslandView()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .environment(\.colorScheme, .dark)
+            .environment(\.islandInk, IslandLook.shared.text)
     }
 }
 
@@ -62,14 +63,19 @@ struct IslandView: View {
         .accessibilityLabel("Veylit island")
     }
 
+    private var clear: Bool { IslandLook.shared.seeThrough && !reduceTransparency }
+
     private func shadowOpacity(_ mode: IslandMode) -> Double {
+        if clear { return 0 }   // it would show through and darken the island
         if mode != .compact { return 0.42 }
         return IslandModel.shared.style == .floating ? 0.28 : 0
     }
 
     @ViewBuilder private func surface(_ shape: IslandShape, mode: IslandMode) -> some View {
         let style = IslandModel.shared.style
-        if style == .notch || (style == .glass && mode == .compact) || reduceTransparency {
+        if clear {
+            shape.fill(Color.black.opacity(IslandLook.shared.opacity))
+        } else if style == .notch || (style == .glass && mode == .compact) || reduceTransparency {
             shape.fill(Color.black)
         } else {
             ZStack(alignment: .top) {
@@ -170,14 +176,14 @@ struct CompactContent: View {
         case .hud:
             if model.hud == .battery {
                 Text("\(Int((model.hudValue * 100).rounded()))%").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
-                    .foregroundStyle(model.hudCharging ? Ink.focus : Ink.primary)
+                    .foregroundStyle(model.hudCharging ? .color(Ink.focus) : Ink.primary)
             } else {
                 HUDBar(value: model.hudValue).frame(width: 34, height: 4)
             }
         case .timer:
             Text(Activities.shared.completed ? "Done" : Activities.shared.timerText)
                 .font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
-                .foregroundStyle(Activities.shared.paused > 0 ? Ink.secondary : Ink.focus)
+                .foregroundStyle(Activities.shared.paused > 0 ? Ink.secondary : .color(Ink.focus))
                 .contentTransition(.numericText(countsDown: true))
         case .activity:
             if let a = LiveCenter.shared.activities.first {
@@ -247,7 +253,7 @@ struct HUDBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.2))
-                Capsule().fill(Color.white).frame(width: max(4, geo.size.width * max(0, min(1, value))))
+                Capsule().fill(Ink.primary).frame(width: max(4, geo.size.width * max(0, min(1, value))))
             }
         }
         .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: value)
@@ -552,10 +558,10 @@ private struct StatusButton: View {
                 if sys.hasBattery {
                     let tint = sys.batteryLevel <= 20 && !sys.plugged ? Color.red : (sys.plugged ? Ink.focus : nil)
                     Text("\(sys.batteryLevel)%").monospacedDigit().lineLimit(1).fixedSize()
-                        .foregroundStyle(audio == nil ? (selected ? Ink.primary : Ink.secondary) : tint ?? (selected ? Ink.primary : Ink.secondary))
+                        .foregroundStyle(audio == nil ? (selected ? Ink.primary : Ink.secondary) : tint.map(InkShade.color) ?? (selected ? Ink.primary : Ink.secondary))
                     // With headphones on there's only room for one picture, so the number carries the colour.
                     if audio == nil {
-                        Image(systemName: sys.batterySymbol).font(.system(size: 12)).symbolRenderingMode(.hierarchical).foregroundStyle(tint ?? Ink.secondary)
+                        Image(systemName: sys.batterySymbol).font(.system(size: 12)).symbolRenderingMode(.hierarchical).foregroundStyle(tint.map(InkShade.color) ?? Ink.secondary)
                     }
                 } else if audio == nil {
                     Image(systemName: "headphones").font(.system(size: 11, weight: .semibold))

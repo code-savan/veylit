@@ -227,6 +227,7 @@ private struct IslandPane: View {
                         IslandController.shared?.open(IslandModel.shared.tab, pinned: false)
                     }
             }
+            ColourSection()
             Section("When it's closed") {
                 LabeledContent("Width") {
                     HStack {

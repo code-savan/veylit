@@ -135,7 +135,7 @@ private struct ScrubberRow: View {
             let elapsed = scrubbing ?? media.elapsed(at: Ticker.shared.now)
             HStack(spacing: 10) {
                 Text(clock(elapsed)).frame(width: 38, alignment: .leading)
-                CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
+                CapsuleSlider(value: elapsed / max(1, media.duration), label: "Playback position",
                               onChange: { scrubbing = $0 * media.duration },
                               onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
                     .animation(scrubbing == nil ? .linear(duration: 0.5) : nil, value: elapsed)
@@ -170,7 +170,7 @@ private struct VolumeControl: View {
             .buttonStyle(IconButtonStyle(size: 28))
             .disabled(!system.muteSupported && !system.volumeSupported)
             .accessibilityLabel(system.muted ? "Unmute" : "Mute")
-            CapsuleSlider(value: silent ? 0 : Double(system.volume), tint: Color.white.opacity(0.9), label: "Volume",
+            CapsuleSlider(value: silent ? 0 : Double(system.volume), tint: .text(0.9), label: "Volume",
                           onChange: { SystemMonitor.shared.setVolume(Float($0)) })
                 .frame(width: 78)
                 .disabled(!system.volumeSupported)
@@ -204,7 +204,7 @@ private struct OutputPicker: View {
                 .background(Circle().fill(hover ? Ink.fillHover : .clear))
                 .contentShape(Circle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.14), value: hover)
         .help("Playing on \(system.deviceName)")
@@ -370,7 +370,7 @@ struct FocusCard: View {
         } else if a.hasTimer {
             HStack(spacing: Space.xl) {
                 ZStack {
-                    ProgressRing(progress: a.progress, tint: a.paused > 0 ? Ink.secondary : Ink.focus, lineWidth: 6)
+                    ProgressRing(progress: a.progress, tint: a.paused > 0 ? Ink.secondary : .color(Ink.focus), lineWidth: 6)
                     Text(a.timerText).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
                         .contentTransition(.numericText(countsDown: true))
                 }
@@ -388,7 +388,7 @@ struct FocusCard: View {
                         Spacer()
                         Button { a.awake.toggle() } label: { Image(systemName: a.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 11.5)) }
                             .buttonStyle(IconButtonStyle(size: 30, filled: a.awake))
-                            .foregroundStyle(a.awake ? Ink.focus : Ink.secondary)
+                            .foregroundStyle(a.awake ? .color(Ink.focus) : Ink.secondary)
                             .help(a.awake ? "Keeping your Mac awake" : "Keep Mac awake during the session")
                     }
                 }
@@ -440,7 +440,7 @@ struct ShelfCard: View {
                     .symbolEffect(.bounce, value: IslandModel.shared.dropTargeted)
                 Text("Drop files on the island").font(.system(size: 14, weight: .semibold))
                 Text(a.shelfMessage.isEmpty ? "Keep them close while you work. The originals stay put." : a.shelfMessage)
-                    .font(.system(size: 12)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.secondary : Ink.alarm)
+                    .font(.system(size: 12)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.secondary : .color(Ink.alarm))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -461,7 +461,7 @@ struct ShelfCard: View {
                 }
                 HStack(spacing: Space.s) {
                     Text(a.shelfMessage.isEmpty ? "\(a.files.count) item\(a.files.count == 1 ? "" : "s") · drag one out to use it" : a.shelfMessage)
-                        .font(.system(size: 11)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.tertiary : Ink.alarm)
+                        .font(.system(size: 11)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.tertiary : .color(Ink.alarm))
                     Spacer()
                     Button { a.airDrop(a.files) } label: { Label("AirDrop", systemImage: "airplayaudio") }.buttonStyle(ChipButtonStyle())
                     Button("Clear") { a.clearShelf() }.buttonStyle(ChipButtonStyle())

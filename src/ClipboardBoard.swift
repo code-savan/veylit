@@ -153,9 +153,9 @@ private struct BoardAction: View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Text(title).font(.system(size: 12.5, weight: main ? .semibold : .medium)).frame(maxWidth: 210).fixedSize(horizontal: true, vertical: false)
-                Text(keys).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(main ? Color.black.opacity(0.55) : Ink.secondary).fixedSize()
+                Text(keys).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(main ? .color(Color.black.opacity(0.55)) : Ink.secondary).fixedSize()
             }
-            .foregroundStyle(main ? Color.black : Ink.primary)
+            .foregroundStyle(main ? .color(Color.black) : Ink.primary)
             .padding(.horizontal, 11).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(main ? (hover ? 1 : 0.92) : (hover ? 0.12 : 0))))
             .contentShape(Rectangle())
@@ -195,7 +195,7 @@ private struct FilterBar: View {
                 let on = model.filter == f
                 Button { withAnimation(Motion.pick(Motion.snappy)) { model.filter = f; model.selection = 0 } } label: {
                     Text(f.title).font(.system(size: 12.5, weight: .medium)).fixedSize()
-                        .foregroundStyle(on ? Color.black : Ink.secondary)
+                        .foregroundStyle(on ? .color(Color.black) : Ink.secondary)
                         .padding(.horizontal, 11).frame(height: 26)
                         .background { if on { Capsule().fill(Color.white.opacity(0.92)).matchedGeometryEffect(id: "filter", in: ns) } }
                         .contentShape(Capsule())

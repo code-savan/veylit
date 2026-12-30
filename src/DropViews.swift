@@ -153,7 +153,7 @@ private struct DeviceTile: View {
                     }
                 }
                 Text(device.name).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.85).frame(height: 14)
-                Text(method?.short ?? "Unavailable").font(.system(size: 10)).foregroundStyle(method?.fast == true ? Ink.drop : Ink.tertiary).lineLimit(1)
+                Text(method?.short ?? "Unavailable").font(.system(size: 10)).foregroundStyle(method?.fast == true ? .color(Ink.drop) : Ink.tertiary).lineLimit(1)
             }
             .frame(width: 92, height: 80, alignment: .top)
             .opacity(armed && method != nil ? 1 : 0.7)
@@ -229,9 +229,9 @@ private struct LinkTile: View {
         Button { DropModel.shared.shareLink() } label: {
             VStack(spacing: 4) {
                 Image(systemName: "qrcode").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44)
-                    .foregroundStyle(best ? Ink.drop : Color.primary).background(Circle().fill(best ? Ink.drop.opacity(0.18) : Ink.fill))
+                    .foregroundStyle(best ? .color(Ink.drop) : Ink.primary).background(Circle().fill(best ? Ink.drop.opacity(0.18) : Ink.fill))
                 Text("Link").font(.system(size: 11, weight: .medium)).frame(height: 14)
-                Text(best ? "Fastest" : "Any browser").font(.system(size: 10, weight: best ? .semibold : .regular)).foregroundStyle(best ? Ink.drop : Ink.tertiary)
+                Text(best ? "Fastest" : "Any browser").font(.system(size: 10, weight: best ? .semibold : .regular)).foregroundStyle(best ? .color(Ink.drop) : Ink.tertiary)
             }
             .frame(width: 92, height: 80, alignment: .top)
             .opacity(armed ? 1 : 0.7)
@@ -261,7 +261,7 @@ private struct TransferRow: View {
                     Text(t.title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 4)
                     Label(t.method.short, systemImage: t.method.symbol).labelStyle(.titleAndIcon)
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(t.method.fast ? Ink.drop : Ink.secondary)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(t.method.fast ? .color(Ink.drop) : Ink.secondary)
                         .padding(.horizontal, 6).frame(height: 16).background(Capsule().fill(Ink.fill))
                 }
                 Text(detail).font(.system(size: 11)).foregroundStyle(detailInk).lineLimit(1).monospacedDigit()
@@ -319,8 +319,8 @@ private struct TransferRow: View {
         case .failed(let m): return t.trouble?.summary(on: t.device.isPhone ? .android : .windows11) ?? m
         }
     }
-    private var detailInk: Color {
-        switch t.phase { case .failed, .declined: return Ink.alarm; case .done: return Ink.secondary; default: return Ink.secondary }
+    private var detailInk: InkShade {
+        switch t.phase { case .failed, .declined: return .color(Ink.alarm); case .done: return Ink.secondary; default: return Ink.secondary }
     }
 
     @ViewBuilder private var action: some View {
@@ -455,7 +455,7 @@ struct DragTargets: View {
     private func target(_ z: DragZone, symbol: String, title: String, detail: String, active: Bool) -> some View {
         let tint = z == .drop ? Ink.drop : Color.white
         return VStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(active ? tint : Ink.secondary)
+            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(active ? (z == .drop ? .color(Ink.drop) : Ink.primary) : Ink.secondary)
                 .symbolEffect(.bounce, value: active)
             Text(title).font(.system(size: 13, weight: .semibold))
             Text(detail).font(.system(size: 11)).foregroundStyle(Ink.tertiary)

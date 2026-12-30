@@ -27,10 +27,10 @@ enum Motion {
 }
 
 enum Ink {
-    static let primary = Color.white
-    static let secondary = Color.white.opacity(0.68)
-    static let tertiary = Color.white.opacity(0.5)
-    static let quaternary = Color.white.opacity(0.3)
+    static let primary = InkShade.text(1)
+    static let secondary = InkShade.text(0.68)
+    static let tertiary = InkShade.text(0.5)
+    static let quaternary = InkShade.text(0.3)
     static let fill = Color.white.opacity(0.08)
     static let fillHover = Color.white.opacity(0.13)
     static let fillPressed = Color.white.opacity(0.2)
@@ -225,7 +225,7 @@ private struct ChipBody: View {
     var body: some View {
         configuration.label
             .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(look == .prominent ? Color.black : (look == .tinted ? tint : Ink.primary))
+            .foregroundStyle(look == .prominent ? .color(.black) : (look == .tinted ? .color(tint) : Ink.primary))
             .padding(.horizontal, 12)
             .frame(height: 26)
             .background(Capsule().fill(fill))
@@ -252,7 +252,7 @@ private struct ChipBody: View {
 /// pointer 1:1. Used for the scrubber and the volume.
 struct CapsuleSlider: View {
     var value: Double
-    var tint: Color = .white
+    var tint = Ink.primary
     var label: String
     var onChange: (Double) -> Void
     var onCommit: ((Double) -> Void)? = nil
@@ -406,9 +406,9 @@ final class WaveformLayerView: NSView {
 
 // MARK: - Progress ring
 
-struct ProgressRing: View {
+struct ProgressRing<Tint: ShapeStyle>: View {
     var progress: Double
-    var tint: Color
+    var tint: Tint
     var lineWidth: CGFloat = 5
     var body: some View {
         ZStack {

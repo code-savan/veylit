@@ -80,6 +80,8 @@ those, download the latest version once by hand.
 
 **Three styles:** *Notch* (black and flush, like the camera housing), *Liquid Glass* (black at rest, glass when open) and *Floating* (a glass capsule that hovers below the edge).
 
+**Your colours:** choose the text colour, and make the background see-through with as much or as little black as you like (Settings › Island).
+
 ## Feel
 
 - **Springs, not timers.** Every state change is an interruptible spring. The island grows with a
@@ -152,6 +154,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/Island.swift` | The island window, positioning, hover, gestures, full-screen handling |
 | `src/StillSpace.swift` | Keeps the island still while desktops slide past |
 | `src/IslandViews.swift` | Compact, peek and expanded views, header and tabs |
+| `src/IslandLook.swift` | The island's text colour and see-through background |
 | `src/Pets.swift`, `PetArt.swift` | The notch pets: how each one behaves, and how it's drawn |
 | `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |

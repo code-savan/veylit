@@ -1,6 +1,23 @@
 // Regression tests for Veylit's models. Run with scripts/test.sh.
 import Foundation
 import AppKit
+import SwiftUI
+
+/// Red, green and blue, 0 to 1, in the middle of a drawn view.
+@MainActor
+func colour<V: View>(_ view: V) -> [Double] {
+    guard let image = ImageRenderer(content: view).cgImage, let c = NSBitmapImageRep(cgImage: image).colorAt(x: image.width / 2, y: image.height / 2) else { return [] }
+    return [c.redComponent, c.greenComponent, c.blueComponent].map { (Double($0) * 100).rounded() / 100 }
+}
+/// How solid the closed island is, 0 to 1. ImageRenderer can't draw the island, so this draws it in a hosting view.
+@MainActor
+func solidity() -> Double {
+    let host = NSHostingView(rootView: IslandRoot())
+    host.frame = CGRect(x: 0, y: 0, width: 600, height: 100)
+    guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return -1 }
+    host.cacheDisplay(in: host.bounds, to: rep)
+    return Double(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 10)?.alphaComponent ?? -1)
+}
 
 @MainActor
 func check(_ condition: Bool, _ message: String) {
@@ -188,6 +205,35 @@ func runTests() {
         check(island.targetSize.width >= island.geometry.notchWidth || !island.geometry.hasNotch, "never narrower than the notch")
     }
     island.restingWidthScale = 1
+
+    // The island's text colour and see-through background
+    for key in ["islandTextColor", "islandSeeThrough", "islandOpacity"] { P.set(nil, key) }
+    let fresh = IslandLook()
+    check(fresh.textHex == "FFFFFF" && !fresh.seeThrough, "white text on a solid island until someone changes it")
+    let look = IslandLook.shared
+    look.text = Color(.sRGB, red: 1, green: 0.4, blue: 0); look.seeThrough = true; look.opacity = 0.25
+    let reopened = IslandLook()
+    check(reopened.textHex == "FF6600" && reopened.seeThrough && reopened.opacity == 0.25, "colours are kept after reopening")
+    P.set("not a colour", "islandTextColor"); P.set(7.0, "islandOpacity")
+    check(IslandLook().textHex == "FFFFFF" && IslandLook().opacity == 1, "damaged settings fall back to something usable")
+
+    let bar = HUDBar(value: 1).frame(width: 40, height: 8)
+    check(colour(bar) == [1, 1, 1], "other windows keep white")
+    check(colour(bar.environment(\.islandInk, look.text)) == [1, 0.4, 0], "the island draws in the chosen colour")
+
+    island.mode = .compact; island.clearPeek()
+    if !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+        for style in IslandStyle.allCases {
+            island.style = style
+            for opacity in [0, 0.25, 1] {
+                look.opacity = opacity
+                check(abs(solidity() - opacity) < 0.03, "\(style.title) is \(Int(opacity * 100)) percent black")
+            }
+        }
+    }
+    island.style = .notch; look.seeThrough = false; look.opacity = 0.25
+    check(solidity() == 1, "solid black again when see-through is off")
+    for key in ["islandTextColor", "islandSeeThrough", "islandOpacity"] { P.set(nil, key) }
 
     // Live activities
     let live2 = LiveCenter.shared
