@@ -26,7 +26,7 @@ There is no Xcode project: the scripts call `swiftc` directly. The [source map](
 ./scripts/test.sh
 ```
 
-It compiles the app's sources once per suite, so it takes several minutes, and stops at the first suite that fails.
+It compiles the app once, which takes a minute or two, then runs each suite and stops at the first one that fails.
 `GlassTests` skips its check unless your terminal has the Screen Recording permission.
 
 **"plugin for module 'SwiftUIMacros' not found"** means the Command Line Tools are using the macOS 27 SDK.
