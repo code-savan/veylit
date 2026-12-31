@@ -211,6 +211,15 @@ func runTests() {
 
 MainActor.assumeIsolated { runTests() }
 
+// A build signed with the hardened runtime needs this as well as the usage text in Info.plist. Without it
+// macOS turns the calendar request down at once: no prompt, no error, and access still "not determined".
+MainActor.assumeIsolated {
+    let entitlements = NSDictionary(contentsOfFile: "assets/Veylit.entitlements")
+    check(entitlements?["com.apple.security.personal-information.calendars"] as? Bool == true, "a hardened build may ask for calendar access")
+    let info = NSDictionary(contentsOfFile: "assets/Info.plist")
+    check((info?["NSCalendarsFullAccessUsageDescription"] as? String)?.isEmpty == false, "the calendar prompt says why")
+}
+
 // Somewhere that isn't temporary, or the Shelf would rightly make its own copy.
 let fixture = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Caches").appendingPathComponent("veylit-shelf-test-" + UUID().uuidString + ".txt")
 try "Shelf regression fixture".write(to: fixture, atomically: true, encoding: .utf8)
