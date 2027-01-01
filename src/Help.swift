@@ -12,13 +12,13 @@ enum Help {
 
     struct Shortcut: Identifiable { let id: UInt32, keys: String, name: String, new: Bool }
     /// `id` is the global shortcut's own number, so a click does exactly what the keys do.
-    static let shortcuts = [
-        Shortcut(id: 1, keys: "⌃⌥Space", name: "Open or close", new: false),
-        Shortcut(id: 4, keys: "⌃⌥V", name: "Clipboard", new: true),
-        Shortcut(id: 2, keys: "⌃⌥N", name: "Floating note", new: true),
-        Shortcut(id: 5, keys: "⌃⌥Z", name: "Undo close or move", new: true),
-        Shortcut(id: 3, keys: "⌃⌥P", name: "Privacy mode", new: false),
-    ]
+    static var shortcuts: [Shortcut] { [
+        Shortcut(id: 1, keys: Keys.text(1), name: "Open or close", new: false),
+        Shortcut(id: 4, keys: Keys.text(4), name: "Clipboard", new: true),
+        Shortcut(id: 2, keys: Keys.text(2), name: "Floating note", new: true),
+        Shortcut(id: 5, keys: Keys.text(5), name: "Undo close or move", new: true),
+        Shortcut(id: 3, keys: Keys.text(3), name: "Privacy mode", new: false),
+    ] }
 
     struct Gesture: Identifiable { let symbol: String, name: String; var id: String { symbol } }
     /// Only what is switched on, so the card never teaches something that won't work.
@@ -102,7 +102,7 @@ enum Help {
                     Text(shortcut.name).font(.system(size: 12)).lineLimit(1)
                     if Help.showingNews && shortcut.new { Circle().fill(Ink.focus).frame(width: 5, height: 5).accessibilityLabel("New") }
                     Spacer(minLength: 4)
-                    Text(shortcut.keys).font(.system(size: 11, weight: .medium)).foregroundStyle(hover ? Ink.primary : Ink.secondary)
+                    Text(shortcut.keys).font(.system(size: 11, weight: .medium)).lineLimit(1).fixedSize().foregroundStyle(hover ? Ink.primary : Ink.secondary)
                         .padding(.horizontal, 7).frame(height: 19)
                         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(hover ? Ink.fillHover : Ink.fill))
                 }

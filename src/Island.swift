@@ -75,7 +75,7 @@ final class IslandController {
     private let host: IslandHostingView<IslandRoot>
     private let model = IslandModel.shared
     private var screen: NSScreen
-    private let canvas = CGSize(width: 760, height: 380)
+    private let canvas = CGSize(width: 760, height: 420)
     private var centerX: CGFloat = 0
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -282,7 +282,7 @@ final class IslandController {
             }
             model.clearPeek()
             LiveCenter.shared.dismissVisible()
-            withAnimation(Motion.pick(Motion.grow)) { model.mode = .expanded; if model.tab != .help { Tips.shared.consider() } }
+            withAnimation(Motion.pick(Motion.grow)) { model.mode = .expanded; if model.tab != .help, !ClipboardModel.shared.inIsland { Tips.shared.consider() } }
             haptic(.levelChange)
         }
         if pinned { model.pinned = true }
@@ -292,10 +292,29 @@ final class IslandController {
     }
 
     func open(_ tab: IslandTab, pinned: Bool = true) {
+        if tab != .clips { ClipboardController.shared.leftIsland() }
         model.tab = tab
         model.userChoseTab = true
         expand(pinned: pinned)
         if pinned && (tab == .focus || tab == .today) { panel.makeKey() }
+    }
+
+    var canOpen: Bool { !locked }
+
+    /// Opens on a tab, or moves over to it, and takes the keyboard.
+    func openWithKeyboard(_ tab: IslandTab) {
+        if model.mode == .expanded {
+            collapseWork?.cancel()
+            Tips.shared.hide()
+            model.select(tab)
+            model.pinned = true
+        } else { open(tab) }
+        panel.makeKey()
+        // Coming out over a full-screen app takes a moment, and only then can it have the keyboard.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, ClipboardModel.shared.inIsland, !self.panel.isKeyWindow else { return }
+            self.panel.makeKey()
+        }
     }
 
     /// When the note or clipboard window closes, AppKit hands the keyboard to the notch, which has
@@ -305,7 +324,7 @@ final class IslandController {
     func toggle() {
         if model.mode == .expanded { return collapse() }
         if Help.announce() { return open(.help) }
-        open(model.tab == .help ? model.relevantTab : model.tab)
+        open(model.tab == .help || model.clipsIsGuest ? model.relevantTab : model.tab)
     }
 
     func collapse() {
@@ -315,6 +334,7 @@ final class IslandController {
         withAnimation(Motion.pick(Motion.shrink)) {
             model.mode = .compact
             model.pinned = false
+            ClipboardController.shared.leftIsland()
         }
         Tips.shared.hide(); Help.closed()
         model.userChoseTab = false

@@ -6,12 +6,13 @@ import SwiftUI
 import ServiceManagement
 
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, island, media, today, devices, drop, clipboard, notes, privacy, lockScreen, about
+    case general, island, shortcuts, media, today, devices, drop, clipboard, notes, privacy, lockScreen, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: return "General"
         case .island: return "Island"
+        case .shortcuts: return "Keyboard Shortcuts"
         case .media: return "Now Playing"
         case .today: return "Today & Alerts"
         case .devices: return "Devices"
@@ -27,6 +28,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "gearshape.fill"
         case .island: return "capsule.fill"
+        case .shortcuts: return "keyboard.fill"
         case .media: return "play.fill"
         case .today: return "calendar"
         case .devices: return "headphones"
@@ -42,6 +44,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general: return .gray
         case .island: return Color(white: 0.15)
+        case .shortcuts: return .green
         case .media: return .pink
         case .today: return .red
         case .devices: return .blue
@@ -55,15 +58,20 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     }
 }
 
+extension SettingsPane {
+    /// The sidebar, top to bottom.
+    static let groups: [[SettingsPane]] = [
+        [.general, .island, .shortcuts], [.media, .today, .devices, .drop, .clipboard, .notes], [.privacy, .lockScreen, .about],
+    ]
+}
+
 struct SettingsRoot: View {
     static var initialPane: SettingsPane = .general
     @State private var pane: SettingsPane? = SettingsRoot.initialPane
     var body: some View {
         NavigationSplitView {
             List(selection: $pane) {
-                Section { ForEach([SettingsPane.general, .island]) { row($0) } }
-                Section { ForEach([SettingsPane.media, .today, .devices, .drop, .clipboard, .notes]) { row($0) } }
-                Section { ForEach([SettingsPane.privacy, .lockScreen, .about]) { row($0) } }
+                ForEach(SettingsPane.groups, id: \.self) { group in Section { ForEach(group) { row($0) } } }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(210)
@@ -72,6 +80,7 @@ struct SettingsRoot: View {
                 switch pane ?? .general {
                 case .general: GeneralPane()
                 case .island: IslandPane()
+                case .shortcuts: ShortcutsPane()
                 case .media: MediaPane()
                 case .today: TodayPane()
                 case .devices: DevicesPane()
@@ -172,13 +181,18 @@ private struct GeneralPane: View {
                 Toggle("Stay visible over full-screen apps", isOn: $alwaysVisible)
                     .onChange(of: alwaysVisible) { _, _ in IslandController.shared?.scheduleFullscreenCheck() }
             }
-            Section("Keyboard") {
-                LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }
-                LabeledContent("Clipboard history") { Text("⌃⌥V").monospaced() }
-                LabeledContent("Undo the last thing you closed or moved") { Text("⌃⌥Z").monospaced() }
-                LabeledContent("Floating note") { Text("⌃⌥N").monospaced() }
-                LabeledContent("Privacy mode") { Text("⌃⌥P").monospaced() }
-            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: Keyboard Shortcuts
+
+private struct ShortcutsPane: View {
+    var body: some View {
+        Form {
+            Section { PaneHeader(pane: .shortcuts, detail: "These work in every app. Click one, then press the keys you want instead.") }
+            ShortcutSection()
         }
         .formStyle(.grouped)
     }
@@ -490,20 +504,28 @@ private struct ClipboardPane: View {
     @AppStorage("clipWords") private var words = true
     @AppStorage("clipLinkPreviews") private var previews = true
     @AppStorage("clipSources") private var sources = false
-    @AppStorage("clipsTab") private var tab = false
+    @AppStorage("clipsTab") private var tab = true
     @AppStorage("undoHistory") private var undo = true
     @AppStorage("historyHours") private var hours = 24.0
     var body: some View {
+        let recorder = KeyRecorder.shared, keys = recorder.combos[Keys.clipboard]!.text
         Form {
-            Section { PaneHeader(pane: .clipboard, detail: "What you copied, closed and moved, ready to bring back. ⌃⌥V opens your copies. The Undo tab in the island has the rest.") }
+            Section { PaneHeader(pane: .clipboard, detail: "What you copied, closed and moved, ready to bring back. \(keys) opens your copies in the island. The Undo tab in the island has the rest.") }
+            Section {
+                ShortcutRow(id: Keys.clipboard, title: "Open the clipboard")
+            } header: { Text("Shortcut") } footer: {
+                Text("Click the shortcut, then press the new keys. Esc cancels. It has to be one that Veylit and macOS don't use already.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .onDisappear { recorder.stop() }
             Section {
                 Toggle("Keep clipboard history", isOn: $enabled)
-                Toggle("Show my latest copies in the island", isOn: $tab).disabled(!enabled)
+                Toggle("Always show Clipboard in the island", isOn: $tab).disabled(!enabled)
                     .onChange(of: tab) { _, on in if !on, IslandModel.shared.tab == .clips { IslandModel.shared.tab = .media } }
                 Toggle("Find words inside copied images", isOn: $words).disabled(!enabled)
                 Toggle("Preview copied links", isOn: $previews).disabled(!enabled)
                 Toggle("Remember where copies came from", isOn: $sources).disabled(!enabled)
-                Button("Open Clipboard History (⌃⌥V)") { ClipboardController.shared.show() }
+                Button("Open Clipboard History (\(keys))") { ClipboardController.shared.toggleInIsland() }
                 AccessibilityRow(reason: "Lets Veylit paste for you, and see page titles and file names for copies. Without it, clips are copied and you press ⌘V.")
             } header: { Text("Copies") } footer: {
                 Text("When you select a copied link, Veylit visits it to show the page or play a few quiet seconds of the video. It never signs in, keeps no cookies, and waits for your click on links that look private. Where a copy came from is kept with the copy, only on this Mac. Private browser windows are left out when Veylit can tell.")
@@ -512,7 +534,7 @@ private struct ClipboardPane: View {
             Section {
                 Toggle("Remember what I close and move", isOn: $undo).onChange(of: undo) { _, _ in RecentsModel.shared.sync() }
             } header: { Text("Undo") } footer: {
-                Text("⌃⌥Z reopens the last app you quit, or puts back the last file you moved, renamed or trashed in Finder. It works for your Desktop, Documents, Downloads, Pictures, Music, Movies and iCloud Drive.")
+                Text("\(Keys.text(5)) reopens the last app you quit, or puts back the last file you moved, renamed or trashed in Finder. It works for your Desktop, Documents, Downloads, Pictures, Music, Movies and iCloud Drive.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -538,7 +560,7 @@ private struct NotesPane: View {
         Form {
             Section { PaneHeader(pane: .notes, detail: "A small floating note you can open over anything. Type, or paste a picture.") }
             Section {
-                Button("Open a Note (⌃⌥N)") { NoteWindow.shared.show() }
+                Button("Open a Note (\(Keys.text(2)))") { NoteWindow.shared.show() }
                 Picker("Start with", selection: $start) { Text("A new note").tag("new"); Text("My last note").tag("last") }
             } footer: {
                 Text("If you close the note and come back within five minutes, you carry on where you were.").font(.caption).foregroundStyle(.secondary)
@@ -584,7 +606,7 @@ private struct PrivacyPane: View {
                     PrivacyGuard.shared.manualToggle(); withAnimation { Activities.shared.privacy.toggle() }
                 }
             } footer: {
-                Text("Screen sharing is detected for macOS Screen Sharing and Zoom, Webex and Teams screen shares. Browser-based sharing may not be detected — use ⌃⌥P.")
+                Text("Screen sharing is detected for macOS Screen Sharing and Zoom, Webex and Teams screen shares. Browser-based sharing may not be detected — use \(Keys.text(3)).")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -649,7 +671,7 @@ private struct AboutPane: View {
                 .toggleStyle(.checkbox).font(.system(size: 12))
                 .help("Once a day Veylit sends a random ID, its version, the macOS version and the chip type, so we know how many Macs use it. Nothing about you or what you do.")
             HStack(spacing: 10) {
-                Link("Source on GitHub", destination: URL(string: "https://github.com/code-savan/veylit")!)
+                Link("Source on GitHub", destination: URL(string: "https://github.com/\(Updater.repo)")!)
                 Text("·").foregroundStyle(.tertiary)
                 Link("Support Veylit", destination: URL(string: "https://www.tryveylit.com/support")!)
                 Text("·").foregroundStyle(.tertiary)

@@ -439,7 +439,7 @@ struct IslandHeader: View {
                 Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
             }
             .buttonStyle(IconButtonStyle(size: 26))
-            .help("Open a note (⌃⌥N)").accessibilityLabel("Open a note")
+            .help("Open a note (\(Keys.text(2)))").accessibilityLabel("Open a note")
             Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
                 Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 12, weight: .semibold))
                     .rotationEffect(.degrees(model.pinned ? 0 : 40))
@@ -467,7 +467,7 @@ private struct TabBar: View {
     var body: some View {
         let model = IslandModel.shared
         HStack(spacing: 2) {
-            ForEach(IslandTab.bar) { tab in
+            ForEach(model.bar) { tab in
                 TabPill(tab: tab, selected: model.tab == tab, namespace: ns)
             }
         }

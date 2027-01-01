@@ -1,6 +1,6 @@
 // Clipboard history: a floating glass tray of everything you've copied.
 //
-// It is deliberately NOT part of the island. Press ⌃⌥V and a tray rises from
+// The shortcut shows your copies in the island (see ClipsCard.swift). Open Window opens this one: a tray rises from
 // the bottom of the screen; ← → to choose, ↩ to paste into the app you were
 // using, type to search, Esc to close. Passwords from password managers and
 // anything marked concealed are never recorded, and nothing is recorded while
@@ -103,6 +103,8 @@ final class ClipboardModel {
     var filter: ClipFilter = .all
     var selection = 0
     var visible = false
+    /// The island is showing the list and has the keyboard.
+    var inIsland = false
     var toast: String?
     /// The clip just copied, so its row can say so.
     var copied: UUID?
@@ -115,7 +117,7 @@ final class ClipboardModel {
     /// pointer (arrow keys, opening the window) don't count.
     func hover(_ i: Int) {
         let p = NSEvent.mouseLocation
-        guard visible, copied == nil, hypot(p.x - pointerAt.x, p.y - pointerAt.y) > 2 else { return }
+        guard visible || inIsland, copied == nil, hypot(p.x - pointerAt.x, p.y - pointerAt.y) > 2 else { return }
         pointerAt = p; point(at: i)
     }
     func keysTookOver() { pointed = nil; pointerAt = NSEvent.mouseLocation }
@@ -175,6 +177,13 @@ final class ClipboardModel {
         found = (version, q, kind, out)
         return out
     }
+
+    /// The list on show. The island starts with the newest copy, pinned or not, so ↩ pastes what you just copied.
+    var shown: [ClipItem] {
+        if visible { return filtered }
+        return inIsland && !query.trimmingCharacters(in: .whitespaces).isEmpty ? filtered : newest
+    }
+    var newest: [ClipItem] { items.sorted { $0.date > $1.date } }
 
     func start() {
         load()
@@ -344,14 +353,14 @@ final class ClipboardModel {
     func delete(_ item: ClipItem) {
         forgetDeleted()
         withAnimation(Motion.pick(Motion.morph)) { items.removeAll { $0.id == item.id }; deleted = item }
-        selection = min(selection, max(0, filtered.count - 1))
+        selection = min(selection, max(0, shown.count - 1))
         scheduleSave()
     }
 
     func undoDelete() {
         guard let item = deleted else { return }
         withAnimation(Motion.pick(Motion.morph)) { items.insert(item, at: items.firstIndex { $0.date < item.date } ?? items.count); deleted = nil }
-        selection = filtered.firstIndex { $0.id == item.id } ?? 0
+        selection = shown.firstIndex { $0.id == item.id } ?? 0
         scheduleSave()
     }
 
@@ -430,6 +439,7 @@ final class ClipboardController {
     fileprivate var panel: ClipboardPanel?
     private var keyMonitor: Any?
     private var resignObserver: NSObjectProtocol?
+    private var islandObserver: NSObjectProtocol?
     private var previousApp: NSRunningApplication?
     fileprivate var shownAt = Date.distantPast
     /// The floating note was being typed in, so clips go there.
@@ -447,6 +457,55 @@ final class ClipboardController {
         guard panel?.inSight == true || Date().timeIntervalSince(shownAt) < 0.4 else { putAway(); return show() }
         hide()
     }
+
+    // MARK: in the island
+
+    /// What the shortcut does: your copies, right in the island. Press it again to close.
+    func toggleInIsland() {
+        let model = ClipboardModel.shared
+        if model.inIsland { return hide() }
+        if model.visible {
+            if panel?.inSight == true { return hide() }
+            putAway()
+        }
+        // Settled before Touch ID asks, because asking takes the focus.
+        let app = NSWorkspace.shared.frontmostApplication, note = NoteWindow.shared.isKey
+        Unlock.shared.open(.clips) { self.presentInIsland(from: app, note: note) }
+    }
+
+    private func presentInIsland(from app: NSRunningApplication?, note: Bool) {
+        let model = ClipboardModel.shared
+        guard !model.inIsland, let island = IslandController.shared, island.canOpen else { return }
+        Tips.used("clipboard")
+        previousApp = app
+        intoNote = note
+        shownAt = Date()
+        model.query = ""; model.filter = .all; model.selection = 0; model.toast = nil; model.copied = nil; model.keysTookOver()
+        withAnimation(Motion.pick(Motion.grow)) { model.inIsland = true }
+        island.openWithKeyboard(.clips)
+        installKeys()
+        guard islandObserver == nil else { return }
+        islandObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: island.panel, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                guard ClipboardModel.shared.inIsland else { return }
+                // Focus can flicker while it opens. Later, it means you went somewhere else.
+                let c = ClipboardController.shared
+                if Date().timeIntervalSince(c.shownAt) < 0.6 { IslandController.shared?.panel.makeKey() } else { c.hide() }
+            }
+        }
+    }
+
+    /// The island closed, or moved on to another tab.
+    func leftIsland() {
+        let model = ClipboardModel.shared
+        guard model.inIsland else { return }
+        model.inIsland = false
+        model.query = ""; model.selection = 0
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor); self.keyMonitor = nil }
+        model.forgetDeleted()
+    }
+
+    // MARK: the window
 
     /// Closes at once, without the animation, so it can open again where you are.
     private func putAway() {
@@ -490,6 +549,7 @@ final class ClipboardController {
     private func present(from app: NSRunningApplication?, note: Bool) {
         let model = ClipboardModel.shared
         guard !model.visible else { return }
+        if model.inIsland { hide() }
         Tips.used("clipboard")
         previousApp = app
         intoNote = note
@@ -515,8 +575,10 @@ final class ClipboardController {
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in MainActor.assumeIsolated { ClipboardController.shared.hide() } }
     }
 
+    /// Puts the copies away, wherever they are showing.
     func hide() {
         let model = ClipboardModel.shared
+        if model.inIsland { IslandController.shared?.collapse(); return }
         guard model.visible else { return }
         withAnimation(Motion.pick(Motion.shrink)) { model.visible = false }
         if let o = panel?.frame.origin, o != placed { dropped = o }
@@ -555,15 +617,18 @@ final class ClipboardController {
     private func installKeys() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // While the island has the list, keys pressed in Veylit's other windows are theirs.
+            if MainActor.assumeIsolated({ ClipboardModel.shared.inIsland && event.window !== IslandController.shared?.panel }) { return event }
             let handled = MainActor.assumeIsolated { ClipboardController.shared.handle(keyCode: Int(event.keyCode), command: event.modifierFlags.contains(.command), shift: event.modifierFlags.contains(.shift), option: event.modifierFlags.contains(.option), characters: event.charactersIgnoringModifiers) }
             return handled ? nil : event
         }
     }
 
-    private func handle(keyCode: Int, command cmd: Bool, shift: Bool, option: Bool, characters: String?) -> Bool {
+    func handle(keyCode: Int, command cmd: Bool, shift: Bool, option: Bool, characters: String?) -> Bool {
         let model = ClipboardModel.shared
-        guard model.visible else { return false }
-        let list = model.filtered
+        guard model.visible || model.inIsland else { return false }
+        if model.inIsland, ClipsCard.hidden { if keyCode == 53 { hide() }; return true }
+        let list = model.shown
         switch keyCode {
         case 53: // esc
             if !model.query.isEmpty { model.query = ""; return true }
@@ -578,6 +643,7 @@ final class ClipboardController {
             guard list.indices.contains(model.selection) else { return true }
             if option { paste(list[model.selection], as: shift ? .reference : .withSource); return true }
             cmd ? copyOnly(list[model.selection]) : paste(list[model.selection]); return true
+        case 48 where model.inIsland: return true   // no filters there
         case 48: // tab cycles the filter
             let all = ClipFilter.allCases
             let i = all.firstIndex(of: model.filter) ?? 0
@@ -614,6 +680,7 @@ final class ClipboardController {
     /// Copies the clip, hands focus back to the app you came from and presses ⌘V
     /// for you (needs Accessibility permission; otherwise it just copies).
     func paste(_ item: ClipItem, as style: PasteStyle = .plain) {
+        if ClipboardModel.shared.inIsland { return pasteFromIsland(item, as: style) }
         ClipboardModel.shared.copy(item, as: style)
         haptic()
         let target = previousApp
@@ -627,9 +694,11 @@ final class ClipboardController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { MainActor.assumeIsolated { Self.pressPaste() } }
     }
 
-    /// The same from the island's Clipboard tab. The island never takes the front, so the app you're in is the one to paste into.
+    /// The same from the island's Clipboard tab. The island never takes the front, so the app you're in is the one to paste into,
+    /// unless Veylit itself is in front. Then it's the one you came from.
     func pasteFromIsland(_ item: ClipItem, as style: PasteStyle) {
-        let target = NSWorkspace.shared.frontmostApplication, note = NoteWindow.shared.isKey
+        let front = NSWorkspace.shared.frontmostApplication, target = front == .current ? previousApp : front
+        let note = ClipboardModel.shared.inIsland ? intoNote : NoteWindow.shared.isKey
         ClipboardModel.shared.copy(item, as: style)
         haptic()
         IslandController.shared?.collapse()

@@ -23,7 +23,7 @@ struct RecentCard: View {
                 Text(r.actions.isEmpty ? "Kept for \(P.historyHours > 24 ? "\(Int(P.historyHours / 24)) days" : "24 hours"), only on this Mac" : "Click anything to bring it back")
                     .font(.system(size: 11)).foregroundStyle(Ink.secondary)
                 Spacer(minLength: 0)
-                Button { r.undoLast() } label: { HStack(spacing: 6) { Text("Undo Last"); Text("⌃⌥Z").fontWeight(.medium).foregroundStyle(Ink.secondary) } }.buttonStyle(ChipButtonStyle()).disabled(r.actions.isEmpty)
+                Button { r.undoLast() } label: { HStack(spacing: 6) { Text("Undo Last"); Text(Keys.text(5)).fontWeight(.medium).foregroundStyle(Ink.secondary) } }.buttonStyle(ChipButtonStyle()).disabled(r.actions.isEmpty)
             }
         }
     }

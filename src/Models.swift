@@ -87,7 +87,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "Focus"
         case .spaces: return "Desktops"
         case .shelf: return "Shelf"
-        case .clips: return "Copies"
+        case .clips: return "Clipboard"
         case .drop: return "Drop"
         case .recent: return "Undo"
         case .devices: return "Devices"
@@ -101,7 +101,7 @@ enum IslandTab: String, CaseIterable, Identifiable {
         case .focus: return "timer"
         case .spaces: return "square.grid.2x2.fill"
         case .shelf: return "tray.full.fill"
-        case .clips: return "quote.opening"
+        case .clips: return "doc.on.doc"
         case .drop: return "paperplane.fill"
         case .recent: return "arrow.uturn.backward"
         case .devices: return "headphones"
@@ -167,7 +167,9 @@ final class IslandModel {
     /// Space either side of what's in the open island.
     var cardInset: CGFloat { compact ? 14 : 20 }
     /// The Desktops and Clipboard tabs each make the tab bar one icon longer.
-    private var expandedWidth: CGFloat { (compact ? 432 : 500) + (P.spaces ? 28 : 0) + (P.clipsTab ? 28 : 0) }
+    private var expandedWidth: CGFloat { (compact ? 432 : 500) + (P.spaces ? 28 : 0) + (P.clipsTab || clipsIsGuest ? 28 : 0) }
+    /// Clipboard is switched off as a tab, and only here because its shortcut opened it.
+    var clipsIsGuest: Bool { tab == .clips && !P.clipsTab }
     var hud: HUDKind?
     var hudValue: Double = 0
     var hudCharging = false
@@ -292,8 +294,11 @@ final class IslandModel {
         if Activities.shared.hasTimer && !MediaModel.shared.playing { return .focus }
         if MediaModel.shared.playing { return .media }
         if Activities.shared.hasTimer { return .focus }
-        return tab == .devices || tab == .help ? .media : tab
+        return tab == .devices || tab == .help || clipsIsGuest ? .media : tab
     }
+
+    /// The tabs in the order they show.
+    var bar: [IslandTab] { IslandTab.bar + (clipsIsGuest ? [.clips] : []) }
 
     // MARK: transient states
 
@@ -326,7 +331,10 @@ final class IslandModel {
         let all = IslandTab.allCases
         tabForward = (all.firstIndex(of: newTab) ?? 0) > (all.firstIndex(of: tab) ?? 0)
         userChoseTab = true
-        withAnimation(Motion.pick(Motion.morph)) { tab = newTab }
+        withAnimation(Motion.pick(Motion.morph)) {
+            tab = newTab
+            if newTab != .clips { ClipboardController.shared.leftIsland() }
+        }
     }
 
     func setStyle(_ newStyle: IslandStyle) {

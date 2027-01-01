@@ -1,53 +1,127 @@
-// Copies, the island's clipboard tab: your latest copies, each with where it came from.
-// Click one to paste it into the app you're in. The full window, with search, is still ⌃⌥V.
+// The island's Clipboard tab: everything you copied, each with where it came from.
+// Click one to paste it into the app you're in. Opened with its shortcut (⌥P unless you changed it), or after a
+// click on the search, it has the keyboard too: type to search, ↑ ↓ to choose, ↩ to paste. Open Window has previews.
 
 import AppKit
 import SwiftUI
 
-extension P { static var clipsTab: Bool { clipboard && bool("clipsTab", false) } }
+extension P { static var clipsTab: Bool { clipboard && bool("clipsTab", true) } }
 
 struct ClipsCard: View {
     static let row: CGFloat = 44
-    /// Three copies at a time, and the line below them.
-    static let height: CGFloat = row * 3 + 8 + Space.s + 26
+    private static let search: CGFloat = 34, footer: CGFloat = 26
+    private static func list(_ rows: CGFloat) -> CGFloat { row * rows + 4 * (rows - 1) }
+    /// Room for a line that says why there's nothing to show.
+    static let short: CGFloat = 100
+    /// The search, four copies at a time, and the line below them.
+    static let tall = search + Space.s + list(4) + Space.s + footer
+    static var height: CGFloat { ClipboardModel.shared.items.isEmpty || locked ? short : tall }
+    private static var locked: Bool { Unlock.Place.clips.on && !Unlock.fresh(Unlock.shared.lastYes) }
+    /// The copies aren't on show, so keys mustn't reach them.
+    static var hidden: Bool { locked || Activities.shared.privacy }
     /// Goes up after a yes from Touch ID, so the card is drawn again.
     @State private var asked = 0
 
     var body: some View {
         let _ = asked
-        let items = Array(ClipboardModel.shared.items.sorted { $0.date > $1.date }.prefix(40))
-        let locked = Unlock.Place.clips.on && !Unlock.fresh(Unlock.shared.lastYes)
+        let model = ClipboardModel.shared, keys = model.inIsland
+        let items = model.shown
         Group {
-            if locked {
+            if Self.locked {
                 EmptyCard(symbol: "lock.fill", title: "Your clipboard is locked", detail: "Unlock it to see what you copied.", actionTitle: "Unlock") {
                     Unlock.shared.open(.clips) { asked += 1; IslandController.shared?.open(.clips) }
                 }
-            } else if items.isEmpty {
+            } else if model.items.isEmpty, !P.clipboard {
+                EmptyCard(symbol: "doc.on.clipboard", title: "Clipboard history is off", detail: "Turn it on to keep what you copy.", actionTitle: "Settings") {
+                    IslandController.shared?.collapse(); AppDelegate.shared?.openSettings(pane: .clipboard)
+                }
+            } else if model.items.isEmpty {
                 EmptyCard(symbol: "doc.on.clipboard", title: "Nothing copied yet", detail: "Copy something with ⌘C and it will wait here.")
             } else {
                 VStack(spacing: Space.s) {
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 4) { ForEach(items) { ClipLine(item: $0) } }
-                    }
-                    .frame(height: Self.row * 3 + 8)
+                    Group { if keys { ClipSearch() } else { ClipSearchButton() } }.frame(height: Self.search)
+                    if items.isEmpty {
+                        Text("Nothing matches “\(model.query)”").font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.secondary).lineLimit(1)
+                            .frame(maxWidth: .infinity).frame(height: Self.list(4))
+                    } else { list(items, keys: keys) }
                     HStack {
-                        Text(P.clipSources ? "Click to paste. ⌥-click adds the source." : "Click to paste.").font(.system(size: 11)).foregroundStyle(Ink.secondary).lineLimit(1)
+                        Text(keys ? "↑ ↓ to choose, ↩ to paste, esc to close." : P.clipSources ? "Click to paste. ⌥-click adds the source." : "Click to paste.").font(.system(size: 11)).foregroundStyle(Ink.secondary).lineLimit(1)
                         Spacer(minLength: Space.s)
                         Button { IslandController.shared?.collapse(); ClipboardController.shared.show() } label: {
-                            HStack(spacing: 6) { Text("Search All"); Text("⌃⌥V").fontWeight(.medium).foregroundStyle(Ink.secondary) }
+                            Text("Open Window")
                         }
                         .buttonStyle(ChipButtonStyle())
                     }
-                    .frame(height: 26)
+                    .frame(height: Self.footer)
                 }
             }
         }
         .frame(height: Self.height)
     }
+
+    private func list(_ items: [ClipItem], keys: Bool) -> some View {
+        let model = ClipboardModel.shared
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        ClipLine(item: item, index: index, selected: keys && index == model.selection)
+                    }
+                }
+            }
+            .frame(height: Self.list(4))
+            .onChange(of: model.selection) { _, i in
+                // What the pointer chose is already in view, and moving it would pull it away.
+                guard keys, model.pointed != i, items.indices.contains(i) else { return }
+                withAnimation(Motion.pick(Motion.smooth)) { proxy.scrollTo(items[i].id) }
+            }
+        }
+    }
+}
+
+/// Looks like the search, and becomes it when clicked. Until then the keyboard stays with the app you're in.
+private struct ClipSearchButton: View {
+    var body: some View {
+        Button { ClipboardController.shared.toggleInIsland() } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold))
+                Text("Search what you copied").font(.system(size: 13))
+                Spacer(minLength: 0)
+                Text(Keys.text(Keys.clipboard)).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(Ink.secondary)
+            .padding(.horizontal, 12).frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Ink.well))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Has the keyboard from the moment the island opens, so you can just type.
+private struct ClipSearch: View {
+    @FocusState private var focused: Bool
+    var body: some View {
+        let model = ClipboardModel.shared
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
+            TextField("Search what you copied", text: Binding(get: { model.query }, set: { model.query = $0; model.selection = 0 }))
+                .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
+            if !model.query.isEmpty {
+                Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)).foregroundStyle(Ink.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12).frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Ink.well))
+        .onAppear { focused = true }
+    }
 }
 
 private struct ClipLine: View {
     let item: ClipItem
+    let index: Int
+    let selected: Bool
     @State private var hover = false
 
     var body: some View {
@@ -81,8 +155,9 @@ private struct ClipLine: View {
             }
         }
         .padding(.horizontal, 8).frame(height: ClipsCard.row)
-        .background(shape.fill(hover ? Ink.fillHover : Ink.fill))
-        .onHover { hover = $0 }
+        .background(shape.fill(selected ? Ink.fillPressed : hover ? Ink.fillHover : Ink.fill))
+        .onHover { hover = $0; if $0 { ClipboardModel.shared.hover(index) } }
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .help(String(item.text.prefix(600)))
         .contextMenu {
             Button("Paste") { paste(.plain) }

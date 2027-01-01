@@ -67,7 +67,7 @@ those, download the latest version once by hand.
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
-| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. It can also remember the page or file each copy came from (Settings › Clipboard): ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. A **Copies** tab in the island shows the latest ones, if you turn it on. Drag the window anywhere; click outside to close it. |
+| **Clipboard history** | ⌥P opens everything you copied in the last 24 hours (or 7 or 30 days), right in the island: type to search, ↑ ↓ to choose, ↩ to paste. Pick your own shortcut in Settings › Clipboard & Undo. **Open Window** shows it all in a bigger window: rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. It can also remember the page or file each copy came from (Settings › Clipboard): ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. The **Clipboard** tab is always in the island; switch it off in Settings › Clipboard & Undo and only the shortcut brings it. Drag the window anywhere; click outside to close it. |
 | **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
 | **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
@@ -89,7 +89,7 @@ those, download the latest version once by hand.
   right now: the meeting about to start, the ride arriving, the song playing.
 - **Pets.** Pick a cat, dog, wolf, parrot, bunny or penguin in Settings, Island. Each one crosses the notch
   in its own way, keeps its own habits, and curls up when you're away. Off until you choose one.
-- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
+- **Shortcuts:** ⌃⌥Space island · ⌥P clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. Change any of them in Settings › Keyboard Shortcuts. The ? in the island lists them all, with the gestures.
 - **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
 
 ## Performance
@@ -156,7 +156,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
 | `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
-| `src/ClipsCard.swift` | The Copies tab in the island |
+| `src/ClipsCard.swift` | The Clipboard tab in the island |
 | `src/ClipSource.swift`, `ClipLook.swift` | Where a copy came from, and pasting it with its source |
 | `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
 | `src/Spaces.swift`, `SpaceMap.swift`, `SpacePictures.swift`, `WindowDrag.swift` | The Desktops tab: reading and changing desktops, its card, pictures, carrying windows |
@@ -177,6 +177,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/DropEngine.swift` | Drop: devices, transport choice, transfers, history |
 | `src/DropViews.swift` | Drop: island card, drag targets, compact progress, settings |
 | `src/Settings.swift` | Settings window |
+| `src/Shortcuts.swift` | Global shortcuts: the keys, and the rows that change them |
 | `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
 | `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app while you're away or on quit |
 | `src/Stats.swift` | Anonymous daily count (TelemetryDeck), with an off switch |
