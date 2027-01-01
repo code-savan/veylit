@@ -39,6 +39,7 @@ struct IslandView: View {
                     }
                 }
                 .transition(.materialize)
+            case .peek where model.songAroundNotch: SongAroundNotch().transition(.materialize)
             case .peek: PeekContent().transition(.materialize)
             case .expanded: ExpandedContent().transition(.materialize)
             }
@@ -88,7 +89,13 @@ struct IslandView: View {
         if IslandModel.shared.dropTargeted {
             shape.stroke(Color.white.opacity(0.55), lineWidth: 1.5)
         } else if style == .notch {
-            shape.stroke(Color.white.opacity(mode == .compact ? 0 : 0.07), lineWidth: 0.5)
+            if mode == .expanded {
+                // Shows the edge over a dark app, and fades out at the top so it never outlines the notch.
+                let model = IslandModel.shared
+                shape.stroke(LinearGradient(colors: [.clear, .white.opacity(0.18)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: model.expandedTop / model.targetSize.height)), lineWidth: 0.5)
+            } else {
+                shape.stroke(Color.white.opacity(mode == .compact ? 0 : 0.07), lineWidth: 0.5)
+            }
         } else if !(style == .glass && mode == .compact) {
             shape.stroke(LinearGradient(colors: [Color.white.opacity(style == .glass ? 0.04 : 0.28), Color.white.opacity(0.1), Color.white.opacity(0.03)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8)
         }
@@ -98,13 +105,18 @@ struct IslandView: View {
 // MARK: - Compact
 
 struct CompactContent: View {
+    static let coverSize: CGFloat = 18
+
     var body: some View {
         let model = IslandModel.shared
         let kind = model.compactKind
         let wing = model.restingWing(for: kind)
         HStack(spacing: 0) {
-            HStack(spacing: 0) { leading(kind); Spacer(minLength: 0) }
-                .padding(.leading, model.restingPadding).frame(width: wing).clipped()
+            HStack(spacing: 0) {
+                if model.showsShelf(for: kind) { ShelfIcons(kind: kind).transition(pop) } else { leading(kind) }
+                Spacer(minLength: 0)
+            }
+                .padding(.leading, model.restingPadding).frame(width: wing, alignment: .leading).clipped()
             center(kind).frame(width: model.restingBaseWidth).clipped()
             HStack(spacing: 0) { Spacer(minLength: 0); trailing(kind) }
                 .padding(.trailing, model.restingPadding).frame(width: wing).clipped()
@@ -129,13 +141,21 @@ struct CompactContent: View {
         case .media:
             // The cover says what's playing; the app icon stands in when there's no real artwork.
             if let art = media.artwork, !media.artworkIsIcon {
-                ArtworkView(image: art, size: 18, radius: 4.5, badge: false).transition(pop)
+                ArtworkView(image: art, size: Self.coverSize, radius: 4.5, badge: false).transition(pop)
             } else {
-                AppIconView(icon: media.appIcon, fallback: media.artwork, size: 17).transition(pop)
+                AppIconView(icon: media.icon, fallback: media.artwork, size: 17).transition(pop)
             }
         case .hud:
             Image(systemName: hudSymbol, variableValue: IslandModel.shared.hud == .volume ? IslandModel.shared.hudValue : nil).font(.system(size: 12, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace)).frame(width: 20).transition(pop)
+        case .echo:
+            switch IslandModel.shared.echo {
+            case .copied(let item) where item.showsPicture: ClipThumb(item: item, size: 18, radius: 4.5).id(item.id).transition(pop)
+            case .copied(let item):
+                Image(systemName: item.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(item.kindTint).transition(pop)
+            case .undone(let action): RecentIcon(action: action).frame(width: 18, height: 18).id(action.id).transition(pop)
+            case nil: EmptyView()
+            }
         case .timer:
             ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14).transition(pop)
         case .activity:
@@ -151,13 +171,11 @@ struct CompactContent: View {
             Image(systemName: "calendar").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(CalendarModel.shared.color).transition(pop)
         case .task:
             Image(systemName: "circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
-        case .shelf:
-            Image(systemName: "tray.full.fill").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.secondary)
         case .privacy:
             if IslandModel.shared.geometry.hasNotch {
                 Image(systemName: "eye.slash.fill").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Ink.tertiary)
             }
-        case .idle:
+        case .idle, .shelf:
             EmptyView()
         }
     }
@@ -166,13 +184,18 @@ struct CompactContent: View {
         let model = IslandModel.shared
         switch kind {
         case .media:
-            MediaVisualizer(width: 16, height: 12).transition(pop)
+            PlaybackBars(width: 16, height: 12).transition(pop)
         case .hud:
             if model.hud == .battery {
                 Text("\(Int((model.hudValue * 100).rounded()))%").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(model.hudCharging ? Ink.focus : Ink.primary)
             } else {
                 HUDBar(value: model.hudValue).frame(width: 34, height: 4)
+            }
+        case .echo:
+            if let tab = model.echo?.tab {
+                Image(systemName: tab.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tab == .recent ? Ink.undo : Ink.focus)
+                    .id(tab).transition(pop)
             }
         case .timer:
             Text(Activities.shared.completed ? "Done" : Activities.shared.timerText)
@@ -200,7 +223,7 @@ struct CompactContent: View {
             Text(CalendarModel.shared.minutesAway.map { $0 == 0 ? "Now" : "\($0)m" } ?? "").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                 .foregroundStyle(Ink.secondary).contentTransition(.numericText(countsDown: true))
         case .shelf:
-            Text("\(Activities.shared.files.count)").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Ink.secondary)
+            Image(systemName: IslandTab.shelf.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.shelf).transition(pop)
         case .idle, .privacy:
             EmptyView()
         }
@@ -238,6 +261,25 @@ struct CompactContent: View {
         case .battery: return model.hudCharging ? "bolt.fill" : SystemModel.shared.batterySymbol
         case .none: return "circle"
         }
+    }
+}
+
+/// The newest files on the Shelf, then how many more there are.
+private struct ShelfIcons: View {
+    let kind: CompactKind
+    var body: some View {
+        let files = Activities.shared.files, (icons, more) = IslandModel.shared.shelfFit(for: kind)
+        HStack(spacing: IslandModel.shelfSpacing) {
+            ForEach(files.suffix(icons), id: \.self) { url in
+                FileIcon(url: url, size: IslandModel.shelfIconSize).transition(.scale(scale: 0.4).combined(with: .opacity))
+            }
+            if more > 0 {
+                Text("+\(more)").font(Font(IslandModel.shelfMoreFont)).fixedSize()
+                    .foregroundStyle(Ink.secondary).contentTransition(.numericText())
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(files.count) file\(files.count == 1 ? "" : "s") on the Shelf")
     }
 }
 
@@ -282,15 +324,50 @@ private struct TrackPeekRow: View {
     var body: some View {
         let media = MediaModel.shared
         HStack(spacing: Space.m) {
-            ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 38, radius: 9, badge: false, glow: true)
+            ArtworkView(image: media.picture, appIcon: media.icon, size: 38, radius: 9, badge: false, glow: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(media.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                 Text(media.displayArtist).font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            MediaVisualizer(width: 20, height: 16)
+            PlaybackBars(width: 20, height: 16)
         }
     }
+}
+
+/// A new song with its cover and sound bars either side of the notch, and its title just below.
+private struct SongAroundNotch: View {
+    @State private var grown = Motion.reduceMotion
+
+    var body: some View {
+        let model = IslandModel.shared, media = MediaModel.shared
+        let height = model.targetSize.height, cover = IslandModel.songCover(in: height)
+        ZStack(alignment: .top) {
+            HStack(spacing: 0) {
+                ArtworkView(image: media.picture, appIcon: media.icon, size: cover, radius: cover * 0.22, badge: false)
+                    .scaleEffect(grown ? 1 : CompactContent.coverSize / cover, anchor: .topLeading)
+                Spacer(minLength: 0)
+                PlaybackBars(width: 20, height: 16)
+            }
+            .padding(.leading, Space.m).padding(.trailing, Space.xl)
+            .frame(height: height)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 5) {
+                    title
+                    Text(media.displayArtist).font(.system(size: 12)).foregroundStyle(Ink.secondary)
+                }
+                title
+            }
+            .lineLimit(1)
+            .frame(width: model.geometry.notchWidth, height: 20)
+            .padding(.top, model.geometry.barHeight)
+        }
+        .padding(.horizontal, model.flare)
+        .foregroundStyle(Ink.primary)
+        .onAppear { withAnimation(Motion.grow) { grown = true } }
+    }
+
+    private var title: some View { Text(MediaModel.shared.displayTitle).font(.system(size: 12, weight: .semibold)) }
 }
 
 private struct NoticeRow: View {
@@ -377,16 +454,8 @@ struct ActivityRow: View {
 struct ExpandedContent: View {
     var body: some View {
         let model = IslandModel.shared
-        let g = model.geometry
         VStack(spacing: 0) {
-            if model.style == .floating {
-                IslandHeader().frame(height: 44).zIndex(1)
-            } else if model.headerInBar {
-                IslandHeader().frame(height: max(g.barHeight, 36)).zIndex(1)
-            } else {
-                Color.clear.frame(height: g.barHeight)
-                IslandHeader().frame(height: 36).zIndex(1)
-            }
+            IslandHeader().frame(height: model.headerHeight).padding(.top, model.expandedTop - model.headerHeight)
             ZStack {
                 if model.dropTargeted && P.drop {
                     DragTargets().transition(.materialize)
@@ -428,73 +497,119 @@ struct ExpandedContent: View {
     }
 }
 
+/// Tabs on the left, tools on the right, and the notch between them unless they sit below it.
 struct IslandHeader: View {
     var body: some View {
-        let model = IslandModel.shared
-        HStack(spacing: 2) {
-            TabBar().layoutPriority(1)
-            Spacer(minLength: 4)
-            StatusButton(selected: model.tab == .devices)
-            Button { NoteWindow.shared.show() } label: {
-                Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
-            }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Open a note (⌃⌥N)").accessibilityLabel("Open a note")
-            Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
-                Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 12, weight: .semibold))
-                    .rotationEffect(.degrees(model.pinned ? 0 : 40))
-                    .foregroundStyle(model.pinned ? Ink.primary : Ink.secondary)
-            }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help(model.pinned ? "Unpin" : "Keep open")
-            Button { model.select(model.tab == .help ? model.relevantTab : .help) } label: {
-                Image(systemName: "questionmark").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.tab == .help ? Ink.primary : Ink.secondary)
-            }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Shortcuts and gestures").accessibilityLabel("Shortcuts and gestures")
-            Button { AppDelegate.shared?.openSettings() } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.secondary)
-            }
-            .buttonStyle(IconButtonStyle(size: 26))
-            .help("Veylit Settings")
+        let side = IslandModel.shared.headerSide
+        HStack(spacing: 0) {
+            TabBar().frame(width: side, alignment: .leading)
+            Spacer(minLength: IslandModel.headerGap)
+            HeaderTools().frame(width: side, alignment: .trailing)
         }
     }
 }
 
-/// A segmented tab bar. The selected tab grows to show its name.
-private struct TabBar: View {
-    @Namespace private var ns
+private struct HeaderTools: View {
     var body: some View {
         let model = IslandModel.shared
         HStack(spacing: 2) {
-            ForEach(IslandTab.bar) { tab in
-                TabPill(tab: tab, selected: model.tab == tab, namespace: ns)
+            StatusButton(selected: model.tab == .devices)
+            if model.modules.contains(.notes) {
+                Button { NoteWindow.shared.show() } label: {
+                    Image(systemName: "square.and.pencil").font(.system(size: 14, weight: .semibold)).foregroundStyle(Ink.secondary)
+                }
+                .buttonStyle(IconButtonStyle(size: 28))
+                .help("Open a note (⌃⌥N)").accessibilityLabel("Open a note")
+            }
+            Button { withAnimation(Motion.snappy) { model.pinned.toggle() } } label: {
+                Image(systemName: model.pinned ? "pin.fill" : "pin").font(.system(size: 14, weight: .semibold))
+                    .rotationEffect(.degrees(model.pinned ? 0 : 40))
+                    .foregroundStyle(model.pinned ? Ink.primary : Ink.secondary)
+            }
+            .buttonStyle(IconButtonStyle(size: 28))
+            .help(model.pinned ? "Unpin" : "Keep open")
+            Menu {
+                Button("Shortcuts and Gestures") { IslandController.shared?.open(.help) }
+                Divider()
+                Button("Settings…") { AppDelegate.shared?.openSettings() }.keyboardShortcut(",", modifiers: .command)
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).foregroundStyle(model.tab == .help ? Ink.primary : Ink.secondary)
+                    .frame(width: 28, height: 28).contentShape(Circle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help("More").accessibilityLabel("More")
+        }
+    }
+}
+
+/// A segmented tab bar. One tab at a time says its name: the one the pointer stopped on, or else the open one.
+private struct TabBar: View {
+    @Namespace private var ns
+    @State private var names = TabNames()
+    private static let space = "tabs"
+    var body: some View {
+        let model = IslandModel.shared
+        let named = names.named(open: model.tab)
+        HStack(spacing: 2) {
+            ForEach(model.bar) { tab in
+                TabPill(tab: tab, selected: model.tab == tab, hover: names.hovered == tab, named: named == tab, namespace: ns) { names.picked(); model.select(tab) }
+                    .onContinuousHover(coordinateSpace: .named(Self.space)) { if case .active(let p) = $0 { names.moved(to: p, over: tab, now: CACurrentMediaTime()) } }
             }
         }
-        .padding(3)
+        .padding(2)
         .background(Capsule().fill(Ink.well))
+        .coordinateSpace(.named(Self.space))
+        .onHover { if !$0 { names.left() } }
+        .task(id: names.pointer) {
+            guard names.pointer != nil, (try? await Task.sleep(for: .seconds(HoverIntent.pause))) != nil else { return }
+            names.waited(now: CACurrentMediaTime())
+        }
+        .animation(Motion.pick(Motion.snappy), value: [names.hovered, named])
     }
+}
+
+/// Which tab says its name. A name takes room and moves the other tabs, so it only opens where the pointer stops.
+struct TabNames {
+    private(set) var hovered: IslandTab?
+    private(set) var pointer: CGPoint?
+    private var stopped: IslandTab?
+    private var intent = HoverIntent()
+
+    func named(open: IslandTab) -> IslandTab { stopped ?? open }
+
+    /// `p` is measured in the whole bar, because the tabs themselves move.
+    mutating func moved(to p: CGPoint, over tab: IslandTab, now: Double) {
+        if tab != hovered { intent = HoverIntent() }
+        hovered = tab; pointer = p
+        if intent.wants(p, across: -.infinity ... .infinity, top: .infinity, peeking: false, now: now) { stopped = tab }
+    }
+    /// A pointer that has stopped says nothing more, so this asks again for it.
+    mutating func waited(now: Double) {
+        if let hovered, let pointer { moved(to: pointer, over: hovered, now: now) }
+    }
+    mutating func picked() { stopped = nil; intent = HoverIntent() }
+    mutating func left() { self = TabNames() }
 }
 
 private struct TabPill: View {
     let tab: IslandTab
     let selected: Bool
+    let hover: Bool
+    let named: Bool
     let namespace: Namespace.ID
-    @State private var hover = false
-    /// The open tab says its name, except in the compact size, where there isn't room.
-    private var named: Bool { selected && !IslandModel.shared.compact }
+    let pick: () -> Void
     var body: some View {
-        Button { IslandModel.shared.select(tab) } label: {
+        let model = IslandModel.shared
+        Button(action: pick) {
             HStack(spacing: 5) {
-                Image(systemName: tab.symbol).symbolRenderingMode(tab == .focus ? .monochrome : .hierarchical).font(.system(size: 12, weight: .semibold))
+                Image(systemName: tab.symbol).symbolRenderingMode(tab == .focus ? .monochrome : .hierarchical).font(.system(size: 15, weight: .medium))
                 if named {
-                    Text(tab.title).font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
+                    Text(tab.title).font(Font(IslandModel.tabFont)).lineLimit(1).fixedSize()
                         .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
                 }
             }
             .foregroundStyle(selected || hover ? Ink.primary : Ink.secondary)
-            .padding(.horizontal, named ? 11 : 0)
-            .frame(minWidth: 26, minHeight: 24)
+            .frame(width: model.tabWidth + (named ? model.nameWidth : 0), height: 28)
             .background {
                 if selected { Capsule().fill(Ink.selected).matchedGeometryEffect(id: "tab", in: namespace) }
                 else if hover { Capsule().fill(Ink.fill) }
@@ -503,17 +618,6 @@ private struct TabPill: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressScaleStyle())
-        .overlay(alignment: .bottom) {
-            // The name appears straight away, so nobody has to guess what an icon means.
-            if hover, !named {
-                Text(tab.title).font(.system(size: 11, weight: .semibold)).fixedSize().foregroundStyle(.black)
-                    .padding(.horizontal, 8).frame(height: 19).background(Capsule().fill(.white.opacity(0.94)))
-                    .offset(y: 23).allowsHitTesting(false).transition(.opacity.combined(with: .offset(y: -3)))
-            }
-        }
-        .zIndex(hover ? 1 : 0)
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.14), value: hover)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -543,7 +647,7 @@ private struct StatusButton: View {
     var body: some View {
         let sys = SystemModel.shared
         let audio = DevicesModel.shared.connectedAudio
-        Button { IslandModel.shared.select(selected ? .media : .devices) } label: {
+        Button { IslandModel.shared.select(selected ? .home : .devices) } label: {
             HStack(spacing: 6) {
                 if let audio {
                     Image(systemName: audio.symbol).font(.system(size: 11, weight: .semibold))

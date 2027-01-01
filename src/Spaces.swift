@@ -36,10 +36,9 @@ private struct SkyLight: @unchecked Sendable {
         spacesOf = unsafeBitCast(w, to: Where.self)
     }
 
-    func desktops(on display: String?) -> [Desktop] {
-        guard let raw = displays(connection)?.takeRetainedValue(), let all = (raw as NSArray) as? [[String: Any]] else { return [] }
-        return SpaceMap.desktops(all, display: display)
-    }
+    func desktops(on display: String?) -> [Desktop] { SpaceMap.desktops(all, display: display) }
+    func isFullScreen(_ display: String?) -> Bool { SpaceMap.isFullScreen(all, display: display) }
+    private var all: [[String: Any]] { (displays(connection)?.takeRetainedValue() as NSArray?) as? [[String: Any]] ?? [] }
 
     /// The app windows on each desktop, front-most first.
     func windows(on ids: Set<Int>) -> [Int: [SpaceWindow]] {
@@ -102,6 +101,8 @@ final class SpacesModel {
         guard !desktops.isEmpty else { return 88 }
         return Self.tile * 2 + Space.s + (notice == nil ? 0 : Self.noticeHeight)
     }
+
+    static func isFullScreen(_ display: UInt32) -> Bool { SkyLight.shared?.isFullScreen(SkyLight.uuid(of: display)) ?? false }
 
     func refresh() {
         guard let sky = SkyLight.shared else { return }

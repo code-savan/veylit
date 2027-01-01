@@ -61,20 +61,24 @@ those, download the latest version once by hand.
 
 ## What it does
 
+A new install starts simple: Focus, Clipboard, Shelf and Undo. **Now Playing**, **Today**, **Drop** and
+**Notes** are a switch away, each at the top of its own page in Settings. Updating keeps what you had, and
+**Settings › General › Reset Settings** goes back to the simple island without touching what you've saved.
+
 | | |
 |---|---|
-| **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. In Settings → Now Playing, keep the bars still in browsers, hide them everywhere, or hide browser playback in the compact island. |
+| **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. Point at the sound bars to pause without opening the island. Click the artwork or the title to go to what's playing: the app, or the very tab in Chrome and Safari. Everything else that's playing is listed below: click one to bring it up. Spotify and Music can be paused right there; for other apps macOS only allows it in the app itself, so they get a button that opens them. In Settings → Now Playing, keep the bars still in browsers, hide them everywhere, or hide browser playback in the compact island. |
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
-| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. It can also remember the page or file each copy came from (Settings › Clipboard): ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. A **Copies** tab in the island shows the latest ones, if you turn it on. Drag the window anywhere; click outside to close it. |
+| **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. It can also remember the page or file each copy came from (Settings › Clipboard & Undo): ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. The **Clipboard** tab in the island shows the latest ones: click one to copy it, or Paste to put it in the app you're in. Turn the tab off in Settings › Clipboard & Undo. Drag the window anywhere; click outside to close it. |
 | **Undo** | Close an app or move, rename or trash a file by mistake? ⌃⌥Z brings it back, or pick it in the Undo tab. |
 | **Automatic privacy** | Screen sharing, presenting or (optionally) your camera turns Privacy on by itself, so titles, notes and clips stay hidden, then turns it off afterwards. |
 | **Lock Screen** | A glass now-playing card on the lock screen with play/pause and skip, or your focus timer or alarm when nothing's playing. |
-| **Focus** | 15/25/50-minute or custom sessions with a progress ring in the menu bar, pause, +5 min, and optional keep-awake. |
+| **Focus** | A short task list with due dates. Press ▶ on a task and the time spent goes to it, over as many sessions as it takes. 15/25/50-minute or custom sessions with a progress ring in the menu bar, pause, +5 min, and optional keep-awake. |
 | **Drop** | Send files to Windows PCs and Android phones with nothing to install on them. Veylit speaks Windows' built-in Nearby sharing and Android's built-in Quick Share. Drag files to the island, let go on **Drop**, then pick the PC, or choose **Android phone** and scan the code with its camera. Encrypted, straight over your network (or Bluetooth to a PC), with live speed and progress in the island. Also: download links with a QR code for any browser, and Bluetooth file transfer to paired PCs. [How it works](docs/VEYLIT-DROP.md). |
 | **Desktops** | Your desktops as a grid, with the windows on each and, if you like, a small picture. Click one to go there, or drag a window to the notch and hold it over a desktop to take it along. Off until you turn it on in Settings › Island. |
-| **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
+| **Shelf** | Drop files on the island and pick them up anywhere. Their icons stay beside the notch until you take them. Preview, open, AirDrop. Originals never move. |
 | **Floating note** | ⌃⌥N opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
 | **HUDs** | Volume, brightness and charging appear in the island as they change. |
 
@@ -84,13 +88,16 @@ those, download the latest version once by hand.
 
 - **Springs, not timers.** Every state change is an interruptible spring. The island grows with a
   little momentum and settles back calmly. Reduce Motion swaps them for cross-fades.
-- **Peeks.** A new song or a meeting reminder briefly grows out of the island, then tucks itself away.
+- **Peeks.** A new song or a meeting reminder briefly grows out of the island, then tucks itself away. A song sits either side of the notch when the tabs do.
+- **Copy something, or bring it back with Undo,** and it shows beside the notch for two seconds with a quiet pulse
+  of light: green going in, amber coming out, and blue for files left on the Shelf. Turn it off in Settings › Island › Living light.
 - **Hover to open, click to keep it open,** Esc or click away to close. It opens on whatever matters
   right now: the meeting about to start, the ride arriving, the song playing.
 - **Pets.** Pick a cat, dog, wolf, parrot, bunny or penguin in Settings, Island. Each one crosses the notch
   in its own way, keeps its own habits, and curls up when you're away. Off until you choose one.
-- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. The ? in the island lists them all, with the gestures.
-- **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing.
+- **Shortcuts:** ⌃⌥Space island · ⌃⌥V clipboard · ⌃⌥Z undo · ⌃⌥N note · ⌃⌥P privacy mode. **Shortcuts and Gestures** in the island's … menu lists them all.
+- **Privacy mode** hides titles, notes and alerts with one shortcut, for screen sharing. In the list of what's playing, only app names stay.
+- **Now Playing comes first** in the tabs when something is playing as you open the island. Tabs never move while it's open.
 
 ## Performance
 
@@ -153,10 +160,14 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/StillSpace.swift` | Keeps the island still while desktops slide past |
 | `src/IslandViews.swift` | Compact, peek and expanded views, header and tabs |
 | `src/Pets.swift`, `PetArt.swift` | The notch pets: how each one behaves, and how it's drawn |
-| `src/Cards.swift` | Now Playing, Today, Focus and Shelf cards |
+| `src/Cards.swift` | Now Playing, Today and Shelf cards |
+| `src/Players.swift`, `helper/` | Every app that's playing, as a list to pick from, and the helper that reads it |
+| `src/PlayingTab.swift`, `SiteIcon.swift` | The browser tab that's playing: opening it, and its site's icon |
+| `src/StillPlaying.swift` | A film that carries on behind a paused video in the same browser |
 | `src/Devices.swift` | AirPods and Bluetooth devices, battery rings, Devices card |
 | `src/Clipboard.swift`, `ClipboardBoard.swift` | Clipboard history, its window and keyboard handling |
-| `src/ClipsCard.swift` | The Copies tab in the island |
+| `src/FocusTasks.swift`, `FocusViews.swift` | Tasks, the time spent on them, and the Focus card |
+| `src/ClipsCard.swift` | The Clipboard tab in the island |
 | `src/ClipSource.swift`, `ClipLook.swift` | Where a copy came from, and pasting it with its source |
 | `src/Notes.swift`, `NoteWindow.swift` | Floating notes, saving to Apple Notes, the note window |
 | `src/Spaces.swift`, `SpaceMap.swift`, `SpacePictures.swift`, `WindowDrag.swift` | The Desktops tab: reading and changing desktops, its card, pictures, carrying windows |
@@ -177,6 +188,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/DropEngine.swift` | Drop: devices, transport choice, transfers, history |
 | `src/DropViews.swift` | Drop: island card, drag targets, compact progress, settings |
 | `src/Settings.swift` | Settings window |
+| `src/Modules.swift`, `Preferences.swift` | The parts you switch on or off, and what Reset Settings puts back |
 | `src/App.swift` | App lifecycle, menu-bar item, shortcuts, URL actions |
 | `src/Updater.swift` | Built-in updater: GitHub Releases, Ed25519-verified, swaps the app while you're away or on quit |
 | `src/Stats.swift` | Anonymous daily count (TelemetryDeck), with an off switch |
@@ -195,12 +207,16 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 Veylit runs on your Mac. Your music, calendar, clipboard history, files and devices are never uploaded.
 
-Three things do go out:
+Four things do go out:
 
 - **Link previews**, when you select a copied link in the clipboard window: Veylit visits that link to show
   the page or play a few seconds of the video, so the site sees a visit from your Mac. It uses a throwaway
   session with no cookies or sign-ins, and waits for your click on links that look private (sign-in, reset,
   invites, long codes). Turn it off in **Settings › Clipboard › Preview copied links**.
+- **Site icons**, when something plays in Chrome or Safari and macOS already lets Veylit control that browser
+  (it asks the first time you click a song): Veylit finds the tab by its title, then asks the site's home page
+  for its icon, without cookies. The page you're on is never sent, and private tabs in Chrome are skipped.
+  Safari doesn't say which tabs are private.
 - **Update check**, once a day: a plain request to GitHub's public API for the latest release.
 - **Anonymous count**, at most once a day: so we know how many Macs actually run Veylit. It sends
   a random install ID (hashed on your Mac, hashed again by the receiver), the event (`firstLaunch`,

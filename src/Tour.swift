@@ -29,7 +29,7 @@ enum Tour {
 
     /// Debug helper: render one step to a PNG, `after` seconds into its animation.
     static func snapshot(to path: String, step: Int, after: Double = 1.6, scene: TourScene? = nil) {
-        let host = NSHostingView(rootView: TourView(step: step, playing: scene ?? .music))
+        let host = NSHostingView(rootView: TourView(step: step, playing: scene ?? TourScene.opening))
         window?.contentView = host
         DispatchQueue.main.asyncAfter(deadline: .now() + after) {
             guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
@@ -54,18 +54,18 @@ extension Tour {
 }
 
 struct TourStep {
-    enum Extra { case button(String, @MainActor () -> Void), desktops, start, everything, pet }
+    enum Extra { case button(String, @MainActor () -> Void), drop, desktops, start, everything, pet }
     let scene: TourScene, title: String, detail: String, extra: Extra
 
-    @MainActor static let all: [TourStep] = [
-        TourStep(scene: .music, title: "Your notch does things now",
-                 detail: "Rest the pointer at the top of the screen, or press ⌃⌥Space. Music, meetings, timers and files live there.",
+    @MainActor static var all: [TourStep] { [
+        TourStep(scene: TourScene.opening, title: "Your notch does things now",
+                 detail: "Rest the pointer at the top of the screen, or press ⌃⌥Space. Your tasks, copies and files live there.",
                  extra: .button("Open It") { IslandController.shared?.open(IslandModel.shared.tab) }),
         TourStep(scene: .send, title: "Send to Windows and Android",
                  detail: "Drag files onto the notch and pick a PC, or scan the code with a phone. Nothing to install on the other side.",
-                 extra: .button("Show Drop") { IslandController.shared?.open(.drop) }),
+                 extra: .drop),
         TourStep(scene: .copies, title: "Nothing gets lost",
-                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved. ⌃⌥N opens a note.",
+                 detail: "⌃⌥V opens a window with everything you copied today. ⌃⌥Z brings back an app you closed or a file you moved." + (P.notes ? " ⌃⌥N opens a note." : ""),
                  extra: .button("Show Clipboard") { ClipboardController.shared.show() }),
         TourStep(scene: .desktops, title: "Move windows between desktops",
                  detail: "Drag a window to the notch and drop it on another desktop.",
@@ -73,16 +73,16 @@ struct TourStep {
         TourStep(scene: .login, title: "There when your Mac wakes up",
                  detail: "Two small choices. You can change both in Settings.",
                  extra: .start),
-        TourStep(scene: .music, title: "And all of this is in there", detail: "", extra: .everything),
-        TourStep(scene: .music, title: "One last thing: keep a pet",
+        TourStep(scene: TourScene.opening, title: "And all of this is in there", detail: "", extra: .everything),
+        TourStep(scene: TourScene.opening, title: "One last thing: keep a pet",
                  detail: "It plays in the notch when nothing's happening, and strolls past while your music plays. Change your mind any time in Settings.",
                  extra: .pet),
-    ]
+    ].filter { $0.scene.module?.isOn ?? true } }
 }
 
 private struct TourView: View {
     @State var step = 0
-    @State var playing: TourScene = .music
+    @State var playing: TourScene = TourScene.opening
     @State private var forward = true
     @State private var pet = P.pet
     var body: some View {
@@ -132,6 +132,7 @@ private struct TourView: View {
     @ViewBuilder private func extra(_ e: TourStep.Extra) -> some View {
         switch e {
         case .button(let name, let run): Button(name) { run() }.buttonStyle(.bordered).controlSize(.large)
+        case .drop: if P.drop { Button("Show Drop") { IslandController.shared?.open(.drop) }.buttonStyle(.bordered).controlSize(.large) }
         case .desktops: DesktopsChoice()
         case .start: StartChoices()
         case .pet: PetTourPicker(chosen: $pet)
@@ -149,7 +150,7 @@ private struct DesktopsChoice: View {
                       detail: on ? "Veylit notices when you drag, so it can catch the window." : "Veylit isn't listening for anything. Turn it on if you want it.") {
                 Toggle("Desktops", isOn: $on).labelsHidden().toggleStyle(.switch)
                     .onChange(of: on) { _, now in
-                        if !now, IslandModel.shared.tab == .spaces { IslandModel.shared.tab = .media }
+                        if !now, IslandModel.shared.tab == .spaces { IslandModel.shared.tab = .home }
                         WindowDrag.shared.sync()
                     }
             }
@@ -222,6 +223,9 @@ private struct Everything: View {
                     .onHover { if $0 { pick(one) } }
                     .accessibilityLabel("\(one.name). \(one.detail)")
                 }
+            }
+            if Module.enabled.count < Module.allCases.count {
+                Text("Music, meetings, notes and sending files are in Settings when you want them.").font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
         }
         // Each one plays to its end before the next. One they picked plays twice.

@@ -48,6 +48,8 @@ final class IslandPanel: NSPanel {
     override func endPreviewPanelControl(_ panel: QLPreviewPanel!) { panel.dataSource = nil }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.contains(.command), let key = event.charactersIgnoringModifiers {
+            let t = FocusTasks.shared
+            if key == "z", !event.modifierFlags.contains(.shift), IslandModel.shared.tab == .focus, t.gone != nil, t.draft.isEmpty, t.editing == nil { t.undo(); return true }
             let map = ["a": "selectAll:", "c": "copy:", "v": "paste:", "x": "cut:", "z": event.modifierFlags.contains(.shift) ? "redo:" : "undo:"]
             if let sel = map[key], NSApp.sendAction(NSSelectorFromString(sel), to: nil, from: self) { return true }
         }
@@ -75,7 +77,8 @@ final class IslandController {
     private let host: IslandHostingView<IslandRoot>
     private let model = IslandModel.shared
     private var screen: NSScreen
-    private let canvas = CGSize(width: 760, height: 380)
+    static let canvas = CGSize(width: 1040, height: 440)
+    private var canvas: CGSize { Self.canvas }
     private var centerX: CGFloat = 0
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -90,10 +93,11 @@ final class IslandController {
     private var scrollX: CGFloat = 0
     private var scrollY: CGFloat = 0
     private var scrollConsumed = false
+    private var menuOpen = false
 
     init() {
         screen = NSScreen.main ?? NSScreen.screens[0]
-        panel = IslandPanel(contentRect: NSRect(origin: .zero, size: canvas), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = IslandPanel(contentRect: NSRect(origin: .zero, size: Self.canvas), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         spansFullscreen = P.alwaysVisible
         panel.collectionBehavior = Self.behavior(spansFullscreen)
@@ -106,7 +110,7 @@ final class IslandController {
         panel.isReleasedWhenClosed = false
         host = IslandHostingView(rootView: IslandRoot())
         host.sizingOptions = []          // never let SwiftUI resize the window
-        host.frame = NSRect(origin: .zero, size: canvas)
+        host.frame = NSRect(origin: .zero, size: Self.canvas)
         panel.contentView = host
         IslandController.shared = self
 
@@ -225,7 +229,9 @@ final class IslandController {
             setFullscreenHidden(!reveal)
         }
         if nowInside != inside { inside = nowInside; pointerChanged() }
-        if inside { considerOpening(p) }
+        let pill = pillRect, overBars = inside && model.barsZone?.contains(CGPoint(x: p.x - pill.minX, y: pill.maxY - p.y)) == true
+        if model.overBars != overBars { model.overBars = overBars }
+        if overBars { intent = HoverIntent() } else if inside { considerOpening(p) }
     }
 
     private func pointerChanged() {
@@ -237,12 +243,20 @@ final class IslandController {
             intent = HoverIntent()
         } else {
             stopPolling()
-            if model.mode == .expanded && !model.pinned && !model.dropTargeted {
-                let work = DispatchWorkItem { [weak self] in self?.collapse() }
-                collapseWork?.cancel(); collapseWork = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.32, execute: work)
-            }
+            closeSoon()
         }
+    }
+
+    private var busy: Bool { model.pinned || model.dropTargeted || menuOpen || (model.tab == .focus && FocusTasks.shared.holding) }
+    /// Closes the island if the pointer has left it and nothing is keeping it open.
+    func closeSoon() {
+        guard model.mode == .expanded, !inside, !busy else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.busy else { return }
+            self.collapse()
+        }
+        collapseWork?.cancel(); collapseWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32, execute: work)
     }
 
     /// Opens for a pointer that has come to rest, not for one on its way to a tab or a menu.
@@ -273,11 +287,13 @@ final class IslandController {
     func expand(pinned: Bool) {
         guard !locked else { return }
         collapseWork?.cancel()
+        model.orderTabs()
         if model.mode != .expanded {
             // Open on whatever matters right now, unless the person just picked a tab.
             if !model.userChoseTab {
                 var tab = model.peek == .device ? IslandTab.devices : (model.peek == .activity ? .today : model.relevantTab)
                 if model.peek == nil, tab != .today, Help.announce() { tab = .help }
+                if !tab.available { tab = .home }
                 if model.tab != tab { model.tab = tab }
             }
             model.clearPeek()
@@ -291,7 +307,8 @@ final class IslandController {
         if still == nil, !panel.isOnActiveSpace { revealOverFullscreen() }
     }
 
-    func open(_ tab: IslandTab, pinned: Bool = true) {
+    func open(_ wanted: IslandTab, pinned: Bool = true) {
+        let tab = wanted.available ? wanted : .home
         model.tab = tab
         model.userChoseTab = true
         expand(pinned: pinned)
@@ -301,6 +318,9 @@ final class IslandController {
     /// When the note or clipboard window closes, AppKit hands the keyboard to the notch, which has
     /// nothing to type in while it's closed. This passes it on to the app you were in.
     func passKeyboardOn() { if model.mode != .expanded { panel.yieldKeyboard() } }
+
+    /// A right click doesn't bring the keyboard to the island by itself.
+    func takeKeyboard() { panel.makeKey() }
 
     func toggle() {
         if model.mode == .expanded { return collapse() }
@@ -317,6 +337,7 @@ final class IslandController {
             model.pinned = false
         }
         Tips.shared.hide(); Help.closed()
+        Activities.shared.lightShelf()
         model.userChoseTab = false
         suppressHoverUntil = Date().addingTimeInterval(0.5)
         if wasKey { panel.yieldKeyboard() }
@@ -342,10 +363,14 @@ final class IslandController {
             model.nudge = pull
             if abs(scrollX) > 70 {
                 scrollConsumed = true; Tips.used("swipe")
-                if scrollX < 0 { MediaEngine.shared.next() } else { MediaEngine.shared.previous() }
+                Players.shared.skip(scrollX < 0 ? .next : .previous)
                 haptic(.alignment)
                 withAnimation(Motion.pick(Motion.morph)) { model.nudge = 0 }
             }
+        } else if model.mode == .expanded && model.tab == .focus && FocusCard.scrolls {
+            return
+        } else if model.mode == .expanded && model.tab == .media && Players.shared.scrolls {
+            return
         } else if abs(scrollY) > 60 && abs(scrollY) > abs(scrollX) * 1.4 {
             scrollConsumed = true
             if scrollY < 0 { expand(pinned: true) } else { collapse() }
@@ -362,6 +387,8 @@ final class IslandController {
             observers.append((center, center.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { block() } }))
         }
         add(nc, NSApplication.didChangeScreenParametersNotification) { IslandController.shared?.layout(); IslandController.shared?.scheduleFullscreenCheck() }
+        add(nc, NSMenu.didBeginTrackingNotification) { IslandController.shared?.menuOpen = true }
+        add(nc, NSMenu.didEndTrackingNotification) { IslandController.shared?.menuOpen = false; IslandController.shared?.closeSoon() }
         add(ws, NSWorkspace.activeSpaceDidChangeNotification) { IslandController.shared?.collapse(); IslandController.shared?.scheduleFullscreenCheck(); SpacesModel.shared.arrived() }
         add(ws, NSWorkspace.didActivateApplicationNotification) { IslandController.shared?.scheduleFullscreenCheck() }
         add(ws, NSWorkspace.willSleepNotification) { IslandController.shared?.collapse() }
@@ -441,7 +468,8 @@ final class IslandController {
         // so no single window covers the whole display.) If the person hides the menu
         // bar all the time, only trust a window that truly fills the screen.
         let alwaysHidesMenuBar = UserDefaults(suiteName: UserDefaults.globalDomain)?.bool(forKey: "_HIHideMenuBar") ?? false
-        let fs = coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
+        // Below a notch neither clue works: the window starts under it and the menu bar still counts as there.
+        let fs = SpacesModel.isFullScreen(Self.displayID(screen)) || coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
         fullscreen = fs
         if P.alwaysVisible { setSpansFullscreen(true) }
         // Never hide it out from under the pointer.
@@ -547,7 +575,7 @@ final class IslandController {
     /// A folder of numbered pictures, 30 a second, of the top of the canvas.
     func film(to folder: String, seconds: Double) {
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let area = NSRect(x: 190, y: host.isFlipped ? 0 : canvas.height - 70, width: 380, height: 70)
+        let area = NSRect(x: (canvas.width - 380) / 2, y: host.isFlipped ? 0 : canvas.height - 70, width: 380, height: 70)
         var n = 0, last = CACurrentMediaTime()
         let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [host] t in
             MainActor.assumeIsolated {
@@ -571,8 +599,9 @@ final class IslandController {
     }
 }
 
-/// Works out whether a pointer over the closed island means to open it.
+/// Works out whether a pointer over the closed island means to open it, or one over a tab to read its name.
 struct HoverIntent {
+    static let pause = 0.26
     private var at: CGPoint?, since = 0.0
 
     /// The very top edge is a place you throw the pointer to, so it opens fast. Lower down, where tabs and
@@ -582,6 +611,6 @@ struct HoverIntent {
         guard let last = at else { at = p; since = now; return false }
         let thrown = p.y >= top - 2
         if hypot(p.x - last.x, p.y - last.y) > (thrown ? 24 : 3) { at = p; since = now; return false }
-        return now - since >= (thrown ? 0.1 : peeking ? 0.12 : 0.26)
+        return now - since >= (thrown ? 0.1 : peeking ? 0.12 : Self.pause)
     }
 }

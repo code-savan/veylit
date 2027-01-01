@@ -114,28 +114,30 @@ struct TourFrame: View {
             .position(x: 256, y: max(18, h) / 2)
     }
 
-    private static let tabs: [(symbol: String, name: String)] = [("play.fill", "Now Playing"), ("calendar", "Today"), ("timer", "Focus"), ("square.grid.2x2.fill", "Desktops"), ("tray.fill", "Shelf"), ("paperplane.fill", "Drop"), ("arrow.uturn.backward", "Undo")]
+    /// Your tabs, and the one being shown.
+    private func tabs(with shown: IslandTab?) -> [IslandTab] { IslandTab.allCases.filter { $0 == shown || IslandTab.bar.contains($0) } }
+    private var buttons: [String] { (scene == .note || P.notes ? ["square.and.pencil"] : []) + ["pin.fill", "ellipsis"] }
 
     /// The row of tabs along the top, with one of them open.
-    private func card<V: View>(_ tab: Int, battery: Bool = false, @ViewBuilder _ inside: () -> V) -> some View {
+    private func card<V: View>(_ tab: IslandTab?, battery: Bool = false, @ViewBuilder _ inside: () -> V) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 7) {
                 HStack(spacing: 1) {
-                    ForEach(Self.tabs.indices, id: \.self) { i in
+                    ForEach(tabs(with: tab)) { one in
                         HStack(spacing: 4) {
-                            Image(systemName: Self.tabs[i].symbol).font(.system(size: 8.5, weight: .semibold))
-                            if i == tab { Text(Self.tabs[i].name).font(.system(size: 9, weight: .semibold)).fixedSize() }
+                            Image(systemName: one.symbol).font(.system(size: 8.5, weight: .semibold))
+                            if one == tab { Text(one.title).font(.system(size: 9, weight: .semibold)).fixedSize() }
                         }
-                        .foregroundStyle(i == tab ? Ink.primary : Ink.secondary)
-                        .padding(.horizontal, i == tab ? 7 : 4.5).frame(height: 17)
-                        .background(Capsule().fill(i == tab ? Ink.selected : .clear))
+                        .foregroundStyle(one == tab ? Ink.primary : Ink.secondary)
+                        .padding(.horizontal, one == tab ? 7 : 4.5).frame(height: 17)
+                        .background(Capsule().fill(one == tab ? Ink.selected : .clear))
                     }
                 }
                 .background(Capsule().fill(Ink.well))
                 Spacer(minLength: 0)
                 HStack(spacing: 3) { Text("53%").fixedSize().font(.system(size: 8.5, weight: .semibold)); Image(systemName: "battery.50percent").font(.system(size: 9)) }
                     .padding(.horizontal, 6).frame(height: 17).background(Capsule().fill(battery ? Ink.selected : Ink.well))
-                ForEach(["square.and.pencil", "pin.fill", "questionmark", "gearshape.fill"], id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
+                ForEach(buttons, id: \.self) { Image(systemName: $0).font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Ink.secondary) }
             }
             .padding(.top, 5)
             inside().frame(maxHeight: .infinity)
@@ -161,7 +163,7 @@ struct TourFrame: View {
     private func targets(shelf: Bool, drop: Bool) -> some View {
         HStack(spacing: 8) {
             target("tray.and.arrow.down.fill", "Shelf", "Keep it handy", .white, 0.08, shelf)
-            target("paperplane.fill", "Drop", "Send to a PC or phone", Ink.drop, 0.14, drop)
+            if scene == .send || P.drop { target("paperplane.fill", "Drop", "Send to a PC or phone", Ink.drop, 0.14, drop) }
         }
         .padding(EdgeInsets(top: 24, leading: 12, bottom: 11, trailing: 12)).frame(width: Self.wide, height: 118)
     }
@@ -294,7 +296,7 @@ struct TourFrame: View {
         let w = value([(0, 156), (1.45, Self.wide), (6.4, 156)]), h = value([(0, 20), (1.45, 124), (6.4, 20)])
         island(w, h) {
             HStack { art(next).frame(width: 13, height: 13); Spacer(); bars }.padding(.horizontal, 11).frame(width: 156, height: 20).opacity(1 - open)
-            card(0) {
+            card(.media) {
                 VStack(spacing: 8) {
                     HStack(spacing: 10) {
                         art(next).frame(width: 38, height: 38)
@@ -348,7 +350,7 @@ struct TourFrame: View {
         island(w, h) {
             targets(shelf: t > 2.75, drop: false).opacity(seen(2.1, 3.45))
             slim("tray.fill", "1", .white).frame(width: 150, height: 20).opacity(seen(4.55, 6.55))
-            card(4) {
+            card(.shelf) {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 6) {
                         VStack(spacing: 6) { print(34); Text("Beach.jpg").font(.system(size: 8.5, weight: .medium)).foregroundStyle(Ink.secondary) }
@@ -400,7 +402,7 @@ struct TourFrame: View {
         island(w, h) {
             targets(shelf: false, drop: t > 2.75).opacity(seen(2.1, 3.45))
             slim("paperplane.fill", t > 7.8 ? "Sent" : "\(Int(done * 100))%", Ink.drop, ring: t > 7.8 ? nil : done).frame(width: 160, height: 20).opacity(seen(5.8, 8.8))
-            card(5) {
+            card(.drop) {
                 if t > 9.75 {
                     HStack(spacing: 14) {
                         TourCode().frame(width: 62, height: 62).padding(6).background(RoundedRectangle(cornerRadius: 8).fill(.white))
@@ -520,7 +522,7 @@ struct TourFrame: View {
         .scaleEffect(t < 2.85 ? 1 - 0.05 * go(1.3, 0.2) : 0.95 + 0.05 * back).opacity(gone ? 1 - seen(1.35, fade: 0.15) : t < 2 ? 1 : seen(2.85, fade: 0.15)).position(x: 256, y: 118)
         keys(["⌘", "Q"], 1.0); keys(["⌃", "⌥", "Z"], 2.6)
         island(value([(0, Self.closed), (5.25, Self.wide), (8.0, Self.closed)]), value([(0, 20), (5.25, 130), (8.0, 20)])) {
-            card(6) {
+            card(.recent) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) { tile("map.fill", .green, "Maps", "Quit", "3m"); tile("doc.fill", .blue, "Invoice.pdf", "Moved", "9m"); tile("music.note", .pink, "Music", "Quit", "20m"); Spacer() }
                     HStack { Text("Click anything to bring it back").font(.system(size: 9)).foregroundStyle(Ink.tertiary); Spacer(); chip("Undo Last  ⌃⌥Z", size: 9) }
@@ -538,18 +540,26 @@ struct TourFrame: View {
     }
 
     @ViewBuilder private var focus: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.3, 1.05, CGPoint(x: 262, y: 10)), (1.7, 2.3, CGPoint(x: 398, y: 78)), (3.0, 3.8, CGPoint(x: 330, y: 200))]), left = 1500 - max(0, Int(t - 2.8))
+        let at = path(CGPoint(x: 360, y: 190), [(0.3, 1.05, CGPoint(x: 262, y: 10)), (1.7, 2.3, CGPoint(x: 398, y: 42)), (3.0, 3.8, CGPoint(x: 330, y: 200))]), left = 1500 - max(0, Int(t - 2.8))
         window("Chapter one", 300, 176) { VStack(alignment: .leading, spacing: 9) { Text("Chapter one").font(.system(size: 13, weight: .bold)); lines([250, 262, 240, 256, 190, 248, 262, 120]) }.padding(14) }.position(x: 256, y: 134)
         island(value([(0, Self.closed), (1.0, Self.wide), (2.85, 172)]), value([(0, 20), (1.0, 104), (2.85, 20)])) {
-            card(2) {
-                VStack(spacing: 9) {
-                    HStack(spacing: 9) { Image(systemName: "timer").font(.system(size: 13)).foregroundStyle(Ink.focus).frame(width: 28, height: 28).background(Circle().fill(Ink.focus.opacity(0.14))); two("Start a focus session", "The time stays in your menu bar."); Spacer() }
-                    HStack(spacing: 6) { chip("15 min"); chip("25 min", Ink.selected); chip("50 min"); Spacer(); Text("−   30   +").font(.system(size: 10, weight: .semibold)).padding(.horizontal, 9).frame(height: 21).background(Capsule().fill(Ink.well)); chip("Start", Ink.focus, .black, down: abs(t - 2.6) < 0.12) }
+            card(.focus) {
+                VStack(spacing: 7) {
+                    HStack(spacing: 6) { chip("15 min"); chip("25 min", Ink.focus.opacity(0.25), Ink.focus); chip("50 min"); Spacer(); Text("−   25   +").font(.system(size: 10, weight: .semibold)).padding(.horizontal, 9).frame(height: 21).background(Capsule().fill(Ink.well)); chip("Start", Ink.focus, .black, down: abs(t - 2.6) < 0.12) }
+                    todo("Send the quote", "Today")
+                    todo("Call the printer", "Tomorrow")
                 }
             }.frame(height: 104).opacity(seen(1.15, 2.9, fade: 0.12))
             slim("", String(format: "%d:%02d", left / 60, left % 60), Ink.focus, ring: 0.02 + max(0, t - 2.8) / 1500).frame(width: 172, height: 20).opacity(seen(3.05))
         }
         pointer(at, clicks: [2.6])
+    }
+
+    private func todo(_ title: String, _ due: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: "circle").font(.system(size: 10)).foregroundStyle(Ink.secondary); Text(title).font(.system(size: 10)); Spacer()
+            Text(due).font(.system(size: 9)).foregroundStyle(Ink.secondary); Image(systemName: "play.fill").font(.system(size: 7.5)).foregroundStyle(Ink.secondary)
+        }.frame(height: 17)
     }
 
     @ViewBuilder private var meeting: some View {
@@ -563,7 +573,7 @@ struct TourFrame: View {
         }.scaleEffect(0.95 + 0.05 * pop(3.7)).opacity(seen(3.7)).position(x: 256, y: 132)
         island(value([(0, 156), (1.5, Self.wide), (3.35, Self.closed)]), value([(0, 20), (1.5, 104), (3.35, 20)])) {
             slim("calendar", "5m", .purple.mix(.white, 0.45)).frame(width: 156, height: 20).opacity(1 - seen(1.5, fade: 0.1))
-            card(1) {
+            card(.today) {
                 VStack(spacing: 6) {
                     well { Capsule().fill(.purple).frame(width: 3, height: 20); two("Design review", "In 5 minutes · Google Meet", size: 10.5); Spacer(); chip("Join", Ink.focus, .black, down: abs(t - 3.1) < 0.12) }
                     well { Image(systemName: "alarm.fill").font(.system(size: 11)).foregroundStyle(Ink.alarm); Text("Alarm").font(.system(size: 10.5, weight: .semibold)); Spacer(); Text("7:00 AM").font(.system(size: 9)).foregroundStyle(Ink.secondary); chip("Set", Ink.alarm.opacity(0.25), Ink.alarm) }
@@ -581,7 +591,7 @@ struct TourFrame: View {
         plan.position(x: grab.x + 30, y: grab.y + 45).opacity(t < 1.05 ? 1 : 0)
         plan.position(x: 256 + 500 * (1 - go(5.3, 0.6)), y: 152)
         island(value([(0, Self.closed), (2.05, Self.wide), (6.2, Self.closed)]), value([(0, 20), (2.05, 116), (6.2, 20)])) {
-            card(3) {
+            card(.spaces) {
                 HStack(spacing: 8) {
                     desk(1, here: t < 5.4, windows: t < 3.95 ? 1 : 0, lit: false)
                     desk(2, here: t >= 5.4, windows: t > 4.0 ? 1 : 0, lit: t > 3.1 && t < 4.1 || abs(t - 5.0) < 0.12)
@@ -608,10 +618,10 @@ struct TourFrame: View {
     }
 
     @ViewBuilder private var devices: some View {
-        let at = path(CGPoint(x: 360, y: 190), [(0.2, 0.95, CGPoint(x: 262, y: 10)), (1.4, 2.0, CGPoint(x: 328, y: 13)), (4.9, 5.7, CGPoint(x: 400, y: 200))])
+        let at = path(CGPoint(x: 360, y: 190), [(0.2, 0.95, CGPoint(x: 262, y: 10)), (1.4, 2.0, CGPoint(x: P.notes ? 346 : 362, y: 13)), (4.9, 5.7, CGPoint(x: 400, y: 200))])
         island(value([(0, Self.closed), (0.9, Self.wide), (5.5, Self.closed)]), value([(0, 20), (0.9, 104), (2.3, 126), (5.5, 20)])) {
-            card(t < 2.3 ? 1 : -1, battery: t > 2.2) {
-                if t < 2.3 { well { Image(systemName: "calendar").font(.system(size: 11)); Text("No more meetings this week").font(.system(size: 10.5, weight: .medium)); Spacer() } }
+            card(t < 2.3 ? .focus : nil, battery: t > 2.2) {
+                if t < 2.3 { VStack(spacing: 7) { todo("Send the quote", "Today"); todo("Call the printer", "Tomorrow") } }
                 else { VStack(spacing: 5) { gear("airpodspro", "AirPods Pro", "Connected", 82, Ink.focus); gear("magicmouse.fill", "Magic Mouse", "Charge it soon", 14, Ink.alarm); gear("laptopcomputer", "This Mac", "On battery", 53, .white) } }
             }.frame(height: t < 2.3 ? 104 : 126).opacity(seen(1.05, 5.55))
         }
@@ -652,13 +662,9 @@ struct TourFrame: View {
 
     @ViewBuilder private var login: some View {
         let at = path(CGPoint(x: 360, y: 190), [(3.0, 3.8, CGPoint(x: 262, y: 10))])
-        island(value([(0, Self.closed), (2.2, 156), (3.75, Self.wide)]), value([(0, 20), (3.75, 104)])) {
-            slim("calendar", "25m", .purple.mix(.white, 0.45)).frame(width: 156, height: 20).opacity(seen(2.35, 3.8))
-            card(1) {
-                VStack(spacing: 6) {
-                    well { Capsule().fill(.purple).frame(width: 3, height: 20); two("Design review", "In 25 minutes · Google Meet", size: 10.5); Spacer(); chip("Join") }
-                    well { Image(systemName: "alarm.fill").font(.system(size: 11)).foregroundStyle(Ink.alarm); Text("Alarm").font(.system(size: 10.5, weight: .semibold)); Spacer(); chip("Set", Ink.alarm.opacity(0.25), Ink.alarm) }
-                }
+        island(value([(0, Self.closed), (3.75, Self.wide)]), value([(0, 20), (3.75, 104)])) {
+            card(.focus) {
+                VStack(spacing: 7) { todo("Send the quote", "Today"); todo("Call the printer", "Tomorrow") }
             }.frame(height: 104).opacity(seen(3.9))
         }
         pointer(at).opacity(go(2.4, 0.2))

@@ -42,7 +42,7 @@
 	<key>MDItemKeywords</key>
 	<string>dynamic,island,notch,media,controls,hud,interface</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Veylit controls what's playing from the island, saves your notes to the Notes app if you connect it, and asks Finder to put a file back when you undo moving it to the Trash.</string>
+	<string>Veylit controls what's playing from the island, finds its tab in your browser to show the site's icon and to open it when you click, saves your notes to the Notes app if you connect it, and asks Finder to put a file back when you undo moving it to the Trash.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Veylit shows your AirPods and other Bluetooth devices when they connect, and finds nearby PCs to send files to with Drop.</string>
 	<key>NSBonjourServices</key>

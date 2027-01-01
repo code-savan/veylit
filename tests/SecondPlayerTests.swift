@@ -4,6 +4,7 @@ import AppKit
 var failed = 0
 func check(_ what: String, _ ok: Bool) { print(ok ? "  ok    \(what)" : "  FAIL  \(what)"); if !ok { failed += 1 } }
 
+UserDefaults.standard.register(defaults: [Module.media.key: true, Module.notes.key: true])
 MainActor.assumeIsolated {
     let second = SecondPlayer.shared, media = MediaModel.shared
     let spotify = "com.spotify.client", music = "com.apple.Music"
@@ -70,6 +71,53 @@ MainActor.assumeIsolated {
     check("native music keeps compact artwork and track previews", island.compactKind == .media && island.displayMode == .peek)
     media.bundleID = "com.brave.Browser"
     check("an existing track preview disappears on browser takeover", island.displayMode == .compact)
+
+    let around = CGSize(width: 356 + island.flare * 2, height: 62), below = CGSize(width: 380 + island.flare * 2, height: 98)
+    media.bundleID = music; island.compact = false; island.style = .notch; island.headerBelowNotch = false
+    island.geometry = IslandGeometry(hasNotch: true, notchWidth: 220, barHeight: 38)
+    island.showPeek(.track)
+    check("a new song sits either side of the notch", island.songAroundNotch && island.targetSize == around)
+    island.showPeek(.device)
+    check("headphones stay below it", !island.songAroundNotch && island.targetSize == below)
+    island.showPeek(.track)
+    LiveCenter.shared.visible = LiveNotice(title: "Tea", detail: "Ready", kind: "alarm")
+    check("so does a notice that arrives with the song", !island.songAroundNotch && island.targetSize == below)
+    LiveCenter.shared.visible = nil
+    island.headerBelowNotch = true
+    check("and the song, when the tabs are below the notch", !island.songAroundNotch && island.targetSize == below)
+    island.headerBelowNotch = false; island.style = .floating
+    check("floating keeps its own size", !island.songAroundNotch && island.targetSize.height == 60)
+    island.style = .notch; island.geometry = IslandGeometry()
+    check("so does a screen without a notch", !island.songAroundNotch && island.targetSize.height == 84)
+
+    // The sound bars are a button, so the pointer can rest there without opening the island
+    island.clearPeek(); media.bundleID = music; media.playing = true; island.restingWidthScale = 1
+    island.geometry = IslandGeometry(hasNotch: true, notchWidth: 220, barHeight: 38)
+    @MainActor func zone() -> CGRect { island.barsZone ?? .null }
+    check("the closed island has its bars at the right end", zone().contains(CGPoint(x: island.touchSize.width - 25, y: 19)) && !zone().contains(CGPoint(x: 25, y: 19)))
+    check("the rest of it still opens", zone().minX > island.touchSize.width * 0.8)
+    island.showPeek(.track)
+    check("a new song has them beside the notch", zone().contains(CGPoint(x: island.touchSize.width - 37, y: 31)))
+    island.headerBelowNotch = true
+    check("or below it, with the song", zone().contains(CGPoint(x: island.touchSize.width - 37, y: 68)) && !zone().contains(CGPoint(x: island.touchSize.width - 37, y: 19)))
+    island.headerBelowNotch = false; island.showPeek(.device)
+    check("headphones have none", island.barsZone == nil)
+    island.clearPeek(); P.set(false, "showMediaVisualizer")
+    check("nor does an island without bars", island.barsZone == nil)
+    P.set(nil, "showMediaVisualizer")
+
+    IslandModel.keepSeconds = 0.1
+    media.playing = false
+    check("a pause from elsewhere clears the island", island.compactKind != .media && island.barsZone == nil)
+    media.playing = true; island.overBars = true; island.pressBars(); media.playing = false
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    check("a pause from the bars stays under the pointer", island.compactKind == .media && island.barsZone != nil)
+    island.overBars = false
+    check("and for a moment after", island.compactKind == .media)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    check("then it goes", island.compactKind != .media)
+    island.geometry = IslandGeometry()
+
     island.clearPeek()
     P.set(preference, "hideBrowserPlayback")
 

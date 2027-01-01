@@ -232,10 +232,10 @@ private struct StainedGlass: View {
 
 private struct LockMediaCard: View {
     var body: some View {
-        let media = MediaModel.shared
+        let media = MediaModel.shared, icon = P.lockTitles ? media.icon : media.appIcon
         VStack(spacing: 14) {
             HStack(spacing: 14) {
-                ArtworkView(image: media.artwork, appIcon: media.appIcon, size: 58, radius: 14, badge: false)
+                ArtworkView(image: P.lockTitles ? media.picture : media.artwork, appIcon: icon, size: 58, radius: 14, badge: false)
                     .shadow(color: .black.opacity(0.3), radius: 8, y: 4)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(P.lockTitles ? media.displayTitle : "Now Playing").font(.system(size: 15.5, weight: .semibold)).tracking(-0.2)
@@ -245,7 +245,7 @@ private struct LockMediaCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 8) {
-                    if media.artwork != nil { AppIconView(icon: media.appIcon, fallback: nil, size: 20) }
+                    if media.artwork != nil { AppIconView(icon: icon, fallback: nil, size: 20) }
                     MediaVisualizer(width: 18, height: 13, color: .white.opacity(0.9))
                 }
             }
@@ -279,6 +279,7 @@ private struct LockMediaCard: View {
                 Button { MediaEngine.shared.next() } label: { Image(systemName: "forward.fill").font(.system(size: 19)) }
                     .buttonStyle(IconButtonStyle(size: 38)).disabled(!media.canSkip)
             }
+            .disabled(media.isStandIn).opacity(media.isStandIn ? 0 : 1)
         }
         .foregroundStyle(Ink.primary)
         .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)

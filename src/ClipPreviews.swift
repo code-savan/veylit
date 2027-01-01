@@ -181,8 +181,9 @@ final class LinkLoader: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         }
     }
 
-    static func fetch(_ url: URL, limit: Int = 12_000_000) async -> Data? {
+    static func fetch(_ url: URL, limit: Int = 12_000_000, agent: String? = nil) async -> Data? {
         let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 10; c.httpCookieStorage = nil
+        if let agent { c.httpAdditionalHeaders = ["User-Agent": agent] }
         let session = URLSession(configuration: c); defer { session.finishTasksAndInvalidate() }
         guard let (d, r) = try? await session.data(from: url), (r as? HTTPURLResponse)?.statusCode == 200, d.count < limit else { return nil }
         return d

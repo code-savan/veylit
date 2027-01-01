@@ -18,6 +18,11 @@ check(d.map(\.id) == [3, 7, 9, 4], "in Mission Control's order, without full-scr
 check(d.map(\.number) == [1, 2, 3, 4], "numbered as Mission Control does")
 check(d.filter(\.current).map(\.id) == [7], "knows where you are")
 check(!SpaceMap.desktops([display("Main", current: 50, [(3, 0), (50, 4)])], display: nil).contains(where: \.current), "nowhere, while an app is full screen")
+check(SpaceMap.isFullScreen([display("Main", current: 50, [(3, 0), (50, 4)])], display: "some-uuid"), "knows an app is full screen")
+check(!SpaceMap.isFullScreen([display("Main", current: 3, [(3, 0), (50, 4)])], display: nil), "a full-screen app you've left doesn't count")
+let apart = [display("A", current: 1, [(1, 0)]), display("B", current: 50, [(5, 0), (50, 4)])]
+check(SpaceMap.isFullScreen(apart, display: "B") && !SpaceMap.isFullScreen(apart, display: "A"), "each display on its own")
+check(!SpaceMap.isFullScreen([], display: nil) && !SpaceMap.isFullScreen([["Spaces": "?"]], display: nil), "an answer it doesn't know isn't full screen")
 let two = [display("A", current: 1, [(1, 0), (2, 0)]), display("B", current: 6, [(5, 0), (6, 0)])]
 check(SpaceMap.desktops(two, display: "B") == [Desktop(id: 5, number: 3, current: false), Desktop(id: 6, number: 4, current: true)], "a second display carries on counting")
 check(SpaceMap.desktops([], display: nil).isEmpty && SpaceMap.desktops([["Spaces": "?"]], display: nil).isEmpty, "copes with an answer it doesn't know")
