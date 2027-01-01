@@ -60,6 +60,9 @@ final class LiveCenter: NSObject, UNUserNotificationCenterDelegate {
     /// Ongoing activities: iPhone Live Activities macOS shows in the menu bar,
     /// and ones pushed by Shortcuts automations (veylit://activity).
     var activities: [LiveActivity] = []
+    /// The one the resting island shows. macOS already has a pill for each iPhone activity beside the notch,
+    /// so one of those with no value to add stays in Today and leaves that pill uncovered.
+    var resting: LiveActivity? { activities.first { $0.source != .iphone || $0.value != nil } }
 
     @ObservationIgnored private var visibleWork: DispatchWorkItem?
     @ObservationIgnored private var lastEventID: String?

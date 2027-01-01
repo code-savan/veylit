@@ -139,7 +139,7 @@ struct CompactContent: View {
         case .timer:
             ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14).transition(pop)
         case .activity:
-            if let a = LiveCenter.shared.activities.first {
+            if let a = LiveCenter.shared.resting {
                 Image(systemName: a.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Ink.focus).transition(pop)
             }
         case .alarm:
@@ -180,7 +180,7 @@ struct CompactContent: View {
                 .foregroundStyle(Activities.shared.paused > 0 ? Ink.secondary : Ink.focus)
                 .contentTransition(.numericText(countsDown: true))
         case .activity:
-            if let a = LiveCenter.shared.activities.first {
+            if let a = LiveCenter.shared.resting {
                 Text(a.shortValue).font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1)
                     .foregroundStyle(Ink.focus).contentTransition(.numericText())
             }
@@ -363,8 +363,8 @@ struct ActivityRow: View {
             Spacer(minLength: 8)
             if let p = activity.progress {
                 ProgressRing(progress: p, tint: Ink.focus, lineWidth: 3).frame(width: 24, height: 24)
-            } else {
-                Text(activity.shortValue).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Ink.focus)
+            } else if let value = activity.value ?? (compact && !activity.detail.isEmpty ? activity.detail : nil) {
+                Text(value).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit().lineLimit(1).foregroundStyle(Ink.focus)
             }
         }
         .contentShape(Rectangle())

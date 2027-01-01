@@ -199,6 +199,29 @@ func runTests() {
     check(live2.activities.isEmpty, "activities end cleanly")
     check(LiveActivity(id: "s", app: "", symbol: "", title: "Arsenal 2–1 Chelsea", detail: "", progress: nil, source: .iphone).shortValue == "2–1", "scores are recognised")
 
+    // Often macOS passes on an app's name and nothing else. WhatsApp's also starts with an invisible mark.
+    let whatsApp = IPhoneActivityBridge.activity(identifier: "", title: "\u{200E}WhatsApp", description: "WhatsApp Live Activity")
+    check(whatsApp?.title == "WhatsApp", "invisible marks are left out of names")
+    check(whatsApp?.shortValue == "WhatsApp", "a name is never cut short")
+    check(whatsApp?.value == nil, "a name alone has no value to show")
+    for name in ["Google Maps", "Microsoft Teams", "Domino's Pizza", "Apple Sports", "Citymapper"] {
+        let long = IPhoneActivityBridge.activity(identifier: "", title: name, description: "")
+        check(long?.shortValue == name && long?.value == nil, "\(name) is whole")
+        check(IPhoneActivityBridge.activity(identifier: "", title: "\(name), On the way, 12 min", description: "")?.value == "12 min", "\(name) with a time shows the time")
+    }
+    if let whatsApp { live2.upsertActivity(whatsApp, announce: false) }
+    check(live2.activities.count == 1, "it's still listed in Today")
+    check(island.compactKind != .activity, "the resting island doesn't widen for a name alone")
+    let ride = IPhoneActivityBridge.activity(identifier: "ride", title: "Uber, Driver arriving, 4 min away", description: "")
+    check(ride?.app == "Uber" && ride?.title == "Driver arriving" && ride?.value == "4 min", "rides keep their app, title and time")
+    if let ride, let whatsApp { live2.upsertActivity(ride, announce: false); live2.upsertActivity(LiveActivity(id: "late", app: whatsApp.app, symbol: whatsApp.symbol, title: whatsApp.title, detail: "", progress: nil, source: .iphone), announce: false) }
+    check(island.compactKind == .activity && live2.resting?.id == "iphone:ride", "an activity with a value is shown ahead of a newer name alone")
+    for a in live2.activities { live2.endActivity(a.id) }
+    check(IPhoneActivityBridge.activity(identifier: "", title: "WhatsApp, Sending photos, 62%", description: "")?.value == "62%", "percentages are recognised")
+    live2.upsertActivity(LiveActivity(id: "s", app: "Shortcuts", symbol: "bolt.fill", title: "Laundry is on", detail: "", progress: nil, source: .shortcut), announce: false)
+    check(island.compactKind == .activity && live2.resting?.shortValue == "Laundry is on", "activities you push from Shortcuts always show")
+    live2.endActivity("s")
+
     // Clipboard and devices
     check(ClipItem.color(from: "#5E5CE6") != nil && ClipItem.color(from: "#FFF") != nil && ClipItem.color(from: "hello") == nil, "colour clips are recognised")
     check(BTDevice.kind(name: "Eric's AirPods Pro", major: 0, minor: 0) == .airpodsPro, "AirPods Pro are recognised by name")

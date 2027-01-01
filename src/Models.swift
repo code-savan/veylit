@@ -202,7 +202,7 @@ final class IslandModel {
         if LiveCenter.shared.alarmRinging { return .alarm }
         if hud != nil { return .hud }
         if DropModel.shared.activeTransfer != nil || DropModel.shared.link != nil { return .drop }
-        if LiveCenter.shared.activities.first != nil { return .activity }
+        if LiveCenter.shared.resting != nil { return .activity }
         if a.hasTimer { return .timer }
         if showsTrackInIsland && MediaModel.shared.active && MediaModel.shared.playing { return .media }
         if P.idleMeeting && CalendarModel.shared.minutesAway != nil { return .meeting }
