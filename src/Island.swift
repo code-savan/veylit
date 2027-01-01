@@ -221,7 +221,7 @@ final class IslandController {
         let p = NSEvent.mouseLocation
         let nowInside = Self.isInside(p, pill: pillRect, screenTop: screen.frame.maxY)
         if fullscreen && !P.alwaysVisible {
-            let reveal = nowInside || model.mode == .expanded || (screen.frame.contains(p) && p.y >= screen.frame.maxY - 2)
+            let reveal = nowInside || model.mode == .expanded || levelOnTop || (screen.frame.contains(p) && p.y >= screen.frame.maxY - 2)
             setFullscreenHidden(!reveal)
         }
         if nowInside != inside { inside = nowInside; pointerChanged() }
@@ -445,7 +445,23 @@ final class IslandController {
         fullscreen = fs
         if P.alwaysVisible { setSpansFullscreen(true) }
         // Never hide it out from under the pointer.
-        setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside)
+        setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside && !levelOnTop)
+    }
+
+    /// A volume or brightness key was pressed. Over a full-screen app the island comes up just for the level.
+    private var levelOnTop = false
+    func showLevel() {
+        guard !locked, fullscreen, !P.alwaysVisible else { return }
+        levelOnTop = true
+        setFullscreenHidden(false)
+    }
+
+    /// True if the island is on its way out of a full-screen app again.
+    func levelEnded() -> Bool {
+        guard levelOnTop else { return false }
+        levelOnTop = false
+        checkFullscreen()
+        return hiddenForFullscreen
     }
 
     private func setFullscreenHidden(_ hide: Bool) {

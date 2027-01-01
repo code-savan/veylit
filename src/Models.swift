@@ -16,6 +16,8 @@ enum P {
     static var hudVolume: Bool { bool("hudVolume", true) }
     static var hudBrightness: Bool { bool("hudBrightness", true) }
     static var hudBattery: Bool { bool("hudBattery", true) }
+    /// Veylit handles the volume and brightness keys itself, so the macOS sliders stay away.
+    static var replaceLevels: Bool { bool("replaceLevels", true) }
     static var gestures: Bool { bool("gestures", true) }
     static var showCalendar: Bool { bool("showCalendar", true) }
     static var idleMeeting: Bool { bool("idleMeeting", true) }
@@ -111,7 +113,16 @@ enum IslandTab: String, CaseIterable, Identifiable {
 }
 
 enum IslandMode: Equatable { case compact, peek, expanded }
-enum HUDKind: Equatable { case volume, brightness, battery }
+enum HUDKind: Equatable {
+    case volume, brightness, battery
+    var name: String {
+        switch self {
+        case .volume: return "Volume"
+        case .brightness: return "Brightness"
+        case .battery: return "Battery"
+        }
+    }
+}
 enum PeekKind: Equatable { case track, shelf, device, privacy, activity, drop }
 enum CompactKind: Equatable { case idle, privacy, alarm, hud, drop, activity, timer, media, meeting, task, shelf }
 enum DragZone: Equatable { case shelf, drop }
@@ -161,6 +172,7 @@ final class IslandModel {
     }
     func restingWing(for kind: CompactKind) -> CGFloat {
         let natural = wing(for: kind)
+        if kind == .hud, level != nil { return natural }   // it's only there for a moment, and its name has to fit
         return natural == 0 ? 0 : min(natural, max(28, natural * restingScale))
     }
     var restingPadding: CGFloat { 4 + 6 * restingScale }
@@ -169,6 +181,8 @@ final class IslandModel {
     /// The Desktops and Clipboard tabs each make the tab bar one icon longer.
     private var expandedWidth: CGFloat { (compact ? 432 : 500) + (P.spaces ? 28 : 0) + (P.clipsTab ? 28 : 0) }
     var hud: HUDKind?
+    /// Volume or brightness, while it's changing. It goes before everything else.
+    var level: HUDKind? { hud == .battery ? nil : hud }
     var hudValue: Double = 0
     var hudCharging = false
     var peek: PeekKind?
@@ -189,6 +203,7 @@ final class IslandModel {
     /// "peek" out of the compact island without being asked.
     var displayMode: IslandMode {
         if mode == .expanded { return .expanded }
+        if level != nil { return .compact }
         if peek == .privacy { return .peek }
         if Activities.shared.privacy { return .compact }
         if let peek, peek != .track || showsTrackInIsland { return .peek }
@@ -198,6 +213,7 @@ final class IslandModel {
 
     var compactKind: CompactKind {
         let a = Activities.shared
+        if level != nil { return .hud }
         if a.privacy { return .privacy }
         if LiveCenter.shared.alarmRinging { return .alarm }
         if hud != nil { return .hud }
@@ -218,7 +234,7 @@ final class IslandModel {
         case .media, .shelf: return 36
         case .meeting: return 52
         case .alarm: return 42
-        case .hud: return 60
+        case .hud: return level == nil ? 60 : 108
         case .timer, .drop: return 58
         case .activity: return 64
         case .task: return geometry.hasNotch ? 118 : 36
@@ -298,12 +314,18 @@ final class IslandModel {
     // MARK: transient states
 
     func showHUD(_ kind: HUDKind, value: Double, charging: Bool = false, seconds: Double = 1.6) {
-        guard mode != .expanded, !Activities.shared.privacy else { return }
+        guard kind != .battery || (mode != .expanded && !Activities.shared.privacy) else { return }
         let animate = hud != kind
         if animate { withAnimation(Motion.pick(Motion.morph)) { hud = kind } }
         hudValue = value; hudCharging = charging
         hudWork?.cancel()
-        let work = DispatchWorkItem { withAnimation(Motion.pick(Motion.shrink)) { IslandModel.shared.hud = nil } }
+        let work = DispatchWorkItem {
+            // Over a full-screen app the island leaves first, so what's under the level never flashes by.
+            let wait = IslandController.shared?.levelEnded() == true ? 0.25 : 0
+            let clear = DispatchWorkItem { withAnimation(Motion.pick(Motion.shrink)) { IslandModel.shared.hud = nil } }
+            IslandModel.shared.hudWork = clear
+            if wait == 0 { clear.perform() } else { DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: clear) }
+        }
         hudWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
     }

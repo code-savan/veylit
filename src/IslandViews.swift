@@ -134,8 +134,8 @@ struct CompactContent: View {
                 AppIconView(icon: media.appIcon, fallback: media.artwork, size: 17).transition(pop)
             }
         case .hud:
-            Image(systemName: hudSymbol, variableValue: IslandModel.shared.hud == .volume ? IslandModel.shared.hudValue : nil).font(.system(size: 12, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace)).frame(width: 20).transition(pop)
+            if IslandModel.shared.level != nil { LevelName().transition(pop) }
+            else { HUDSymbol().transition(pop) }
         case .timer:
             ProgressRing(progress: Activities.shared.progress, tint: Ink.focus, lineWidth: 2.4).frame(width: 14, height: 14).transition(pop)
         case .activity:
@@ -172,7 +172,7 @@ struct CompactContent: View {
                 Text("\(Int((model.hudValue * 100).rounded()))%").font(.system(size: 12, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(model.hudCharging ? Ink.focus : Ink.primary)
             } else {
-                HUDBar(value: model.hudValue).frame(width: 34, height: 4)
+                HUDBar(value: model.hudValue).frame(width: 76, height: 5).transition(.opacity)
             }
         case .timer:
             Text(Activities.shared.completed ? "Done" : Activities.shared.timerText)
@@ -228,7 +228,16 @@ struct CompactContent: View {
         }
     }
 
-    private var hudSymbol: String {
+}
+
+private struct HUDSymbol: View {
+    var body: some View {
+        let model = IslandModel.shared
+        Image(systemName: name, variableValue: model.hud == .volume ? model.hudValue : nil).font(.system(size: 12, weight: .semibold))
+            .contentTransition(.symbolEffect(.replace)).frame(width: 20)
+    }
+
+    private var name: String {
         let model = IslandModel.shared
         switch model.hud {
         case .volume:
@@ -238,6 +247,31 @@ struct CompactContent: View {
         case .battery: return model.hudCharging ? "bolt.fill" : SystemModel.shared.batterySymbol
         case .none: return "circle"
         }
+    }
+}
+
+/// "Volume" or "Brightness" with its symbol, on the left of the notch.
+private struct LevelName: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            HUDSymbol()
+            Text(IslandModel.shared.level?.name ?? "").font(.system(size: 12, weight: .semibold)).lineLimit(1).fixedSize()
+                .contentTransition(.opacity)
+        }
+        .animation(Motion.pick(Motion.morph), value: IslandModel.shared.level)
+    }
+}
+
+/// The same, while the island is open: in the empty strip beside the notch, or over the tabs on Macs without one.
+private struct LevelStrip: View {
+    var body: some View {
+        let model = IslandModel.shared
+        HStack(spacing: 0) {
+            LevelName()
+            Spacer(minLength: model.headerInBar || model.style == .floating ? 16 : model.geometry.baseWidth)
+            HUDBar(value: model.hudValue).frame(width: 76, height: 5)
+        }
+        .frame(maxHeight: .infinity)
     }
 }
 
@@ -380,11 +414,11 @@ struct ExpandedContent: View {
         let g = model.geometry
         VStack(spacing: 0) {
             if model.style == .floating {
-                IslandHeader().frame(height: 44).zIndex(1)
+                header.frame(height: 44).zIndex(1)
             } else if model.headerInBar {
-                IslandHeader().frame(height: max(g.barHeight, 36)).zIndex(1)
+                header.frame(height: max(g.barHeight, 36)).zIndex(1)
             } else {
-                Color.clear.frame(height: g.barHeight)
+                ZStack { if model.level != nil { LevelStrip().transition(.opacity) } }.frame(height: g.barHeight)
                 IslandHeader().frame(height: 36).zIndex(1)
             }
             ZStack {
@@ -406,6 +440,15 @@ struct ExpandedContent: View {
         }
         .padding(.horizontal, model.cardInset + model.flare)
         .foregroundStyle(Ink.primary)
+    }
+
+    /// Without a notch the level takes the place of the tabs for a moment.
+    private var header: some View {
+        let showing = IslandModel.shared.level != nil
+        return ZStack {
+            IslandHeader().opacity(showing ? 0 : 1).allowsHitTesting(!showing)
+            if showing { LevelStrip().transition(.opacity) }
+        }
     }
 
     @ViewBuilder private func card(_ tab: IslandTab) -> some View {

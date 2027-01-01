@@ -249,13 +249,32 @@ final class MediaEngine: @unchecked Sendable {
         }
     }
 
-    // Brightness (DisplayServices, private). Read only; Veylit never sets it.
+    // Brightness (DisplayServices, private).
     func brightness() -> Float? {
         guard let dh = displayHandle, let sym = dlsym(dh, "DisplayServicesGetBrightness") else { return nil }
         let fn = unsafeBitCast(sym, to: GetBrightnessFn.self)
         var v: Float = 0
-        guard let id = NSScreen.screens.compactMap({ ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }).first(where: { CGDisplayIsBuiltin($0) != 0 }) else { return nil }
+        guard let id = Self.displays.first(where: { CGDisplayIsBuiltin($0) != 0 }) else { return nil }
         return fn(id, &v) == 0 ? v : nil
+    }
+
+    private static var displays: [UInt32] {
+        NSScreen.screens.compactMap { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value }
+    }
+
+    /// Whether the keys can only mean the built-in display. With an Apple display attached as well,
+    /// macOS decides which one they're for.
+    var onlyBuiltInDims: Bool {
+        guard let dh = displayHandle, let sym = dlsym(dh, "DisplayServicesCanChangeBrightness") else { return false }
+        let can = unsafeBitCast(sym, to: (@convention(c) (UInt32) -> Bool).self)
+        let dimmable = Self.displays.filter { can($0) }
+        return dimmable.count == 1 && CGDisplayIsBuiltin(dimmable[0]) != 0
+    }
+
+    func setBrightness(_ value: Float) -> Bool {
+        guard let dh = displayHandle, let sym = dlsym(dh, "DisplayServicesSetBrightness"),
+              let id = Self.displays.first(where: { CGDisplayIsBuiltin($0) != 0 }) else { return false }
+        return unsafeBitCast(sym, to: (@convention(c) (UInt32, Float) -> Int32).self)(id, max(0, min(1, value))) == 0
     }
 }
 
@@ -303,10 +322,11 @@ final class SystemMonitor {
         if let m = NSEvent.addLocalMonitorForEvents(matching: .systemDefined, handler: { e in handler(e); return e }) { keyMonitors.append(m) }
         // There is no brightness notification on macOS; the keys trigger
         // their own reads, so this slow one only keeps the number fresh. It writes only when the value changes.
-        let t = Timer(timeInterval: 2, repeats: true) { _ in Task { @MainActor in SystemMonitor.shared.brightnessTick() } }
+        let t = Timer(timeInterval: 2, repeats: true) { _ in Task { @MainActor in SystemMonitor.shared.brightnessTick(); LevelKeys.shared.sync() } }
         t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
         brightnessTimer = t
+        LevelKeys.shared.sync()
     }
 
     private var settled: Bool { Date().timeIntervalSince(startedAt) > 3 }
@@ -385,6 +405,40 @@ final class SystemMonitor {
             IslandModel.shared.showHUD(.brightness, value: Double(b))
         }
         lastBrightness = b
+    }
+
+    // MARK: the keys, when Veylit has them
+
+    /// Asked while the key waits, so it only looks at what's already known.
+    func canChange(_ key: LevelKey) -> Bool {
+        if key.isBrightness { return P.hudBrightness && MediaEngine.shared.onlyBuiltInDims && MediaEngine.shared.brightness() != nil }
+        return P.hudVolume && SystemModel.shared.volumeSupported
+    }
+
+    func change(_ press: LevelPress) {
+        if press.key.isBrightness { changeBrightness(press) } else { changeVolume(press) }
+        IslandController.shared?.showLevel()
+    }
+
+    private func changeBrightness(_ press: LevelPress) {
+        guard let now = MediaEngine.shared.brightness() else { return }
+        let next = Levels.next(now, up: press.key == .brightnessUp, fine: press.fine)
+        guard MediaEngine.shared.setBrightness(next) else { return }
+        SystemModel.shared.brightness = next
+        lastBrightness = next
+        IslandModel.shared.showHUD(.brightness, value: Double(next))
+    }
+
+    private func changeVolume(_ press: LevelPress) {
+        guard let device = Audio.defaultOutputDevice() else { return }
+        if press.key == .mute {
+            if !press.held { toggleMute() }
+            IslandModel.shared.showHUD(.volume, value: Double(SystemModel.shared.volume))
+        } else {
+            let next = Levels.next(Audio.snapshot(device).volume, up: press.key == .volumeUp, fine: press.fine)
+            setVolume(next)
+            IslandModel.shared.showHUD(.volume, value: Double(next))
+        }
     }
 
     func toggleMute() {

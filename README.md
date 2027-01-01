@@ -76,7 +76,7 @@ those, download the latest version once by hand.
 | **Desktops** | Your desktops as a grid, with the windows on each and, if you like, a small picture. Click one to go there, or drag a window to the notch and hold it over a desktop to take it along. Off until you turn it on in Settings › Island. |
 | **Shelf** | Drop files on the island and pick them up anywhere. Preview, open, AirDrop. Originals never move. |
 | **Floating note** | ⌃⌥N opens a small note over anything, full-screen apps too. Type or paste a picture. It can save to Apple Notes, and a side panel opens your existing notes. |
-| **HUDs** | Volume, brightness and charging appear in the island as they change. |
+| **HUDs** | Volume and brightness appear in the island by name as you change them, in place of the macOS sliders (needs Accessibility). Charging shows there too. |
 
 **Three styles:** *Notch* (black and flush, like the camera housing), *Liquid Glass* (black at rest, glass when open) and *Floating* (a glass capsule that hovers below the edge).
 
@@ -164,6 +164,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/IPhoneActivities.swift` | iPhone Live Activities bridge |
 | `src/AudioOutputs.swift` | Output device list and switching |
 | `src/Engines.swift` | Now-playing stream, volume/brightness/battery, calendar |
+| `src/LevelKeys.swift` | The volume and brightness keys: what Veylit takes over from macOS |
 | `src/LockCards.swift` | Lock-screen widget |
 | `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
 | `src/Banners.swift` | Tells real notifications apart from desktop widgets, and announces each one once |
@@ -220,7 +221,7 @@ With Settings → Today & Alerts → *Allow Shortcuts* on:
 ## Honest notes
 
 - Now Playing uses the open-source [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3),
-  which relies on a private macOS framework. Brightness reading uses DisplayServices.
+  which relies on a private macOS framework. Brightness uses DisplayServices.
   The lock-screen card uses a private window layer (reference: [SkyLightWindow](https://github.com/Lakr233/SkyLightWindow), MIT).
   A macOS update can break any of these. Veylit checks and switches the feature off cleanly if so.
 - iPhone Live Activities are read from what macOS shows in the menu bar via Accessibility; there's no
