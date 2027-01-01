@@ -50,7 +50,10 @@ final class NoteWindow {
 
     private func focus() { panel?.orderFrontRegardless(); panel?.makeKey(); panel?.makeFirstResponder(text) }
 
-    func show(resume: Bool = false) { Unlock.shared.open(.notes) { self.present(resume: resume) } }
+    func show(resume: Bool = false) {
+        guard P.notes else { return }
+        Unlock.shared.open(.notes) { self.present(resume: resume) }
+    }
 
     private func present(resume: Bool) {
         let m = NotesModel.shared

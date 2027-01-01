@@ -9,7 +9,7 @@
 //     and whether it was installed with Homebrew
 // Nothing else: no name, no email, no files, no apps, no music, no IP stored.
 //
-// Turn it off in Settings › About, or:
+// Turn it off in Settings › Privacy & Lock Screen, or:
 //   defaults write app.veylit.mac shareAnonymousStats -bool NO
 
 import CryptoKit

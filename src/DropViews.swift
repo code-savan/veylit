@@ -446,7 +446,7 @@ struct DragTargets: View {
     var body: some View {
         let zone = IslandModel.shared.dragZone
         HStack(spacing: 10) {
-            target(.shelf, symbol: "tray.and.arrow.down.fill", title: "Shelf", detail: "Keep it handy", active: zone == .shelf)
+            if P.shelfTab { target(.shelf, symbol: "tray.and.arrow.down.fill", title: "Shelf", detail: "Keep it handy", active: zone == .shelf) }
             target(.drop, symbol: "paperplane.fill", title: "Drop", detail: "Send to a PC or phone", active: zone == .drop)
         }
         .animation(Motion.pick(Motion.snappy), value: zone)
@@ -473,7 +473,7 @@ struct DragTargets: View {
 struct IslandDropDelegate: DropDelegate {
     var width: CGFloat
 
-    func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: DroppedFiles.types) }
+    func validateDrop(info: DropInfo) -> Bool { (P.shelfTab || P.drop) && info.hasItemsConforming(to: DroppedFiles.types) }
 
     func dropEntered(info: DropInfo) {
         let model = IslandModel.shared
@@ -488,6 +488,7 @@ struct IslandDropDelegate: DropDelegate {
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard P.drop else { return DropProposal(operation: .copy) }
         let z = zone(info)
         if IslandModel.shared.dragZone != z { IslandModel.shared.dragZone = z; haptic() }
         return DropProposal(operation: .copy)
@@ -518,7 +519,7 @@ struct IslandDropDelegate: DropDelegate {
         return !providers.isEmpty
     }
 
-    private func zone(_ info: DropInfo) -> DragZone { info.location.x < width / 2 ? .shelf : .drop }
+    private func zone(_ info: DropInfo) -> DragZone { P.shelfTab && info.location.x < width / 2 ? .shelf : .drop }
 }
 
 // MARK: - Compact and peek
@@ -575,7 +576,6 @@ struct DropPeekRow: View {
 // MARK: - Settings
 
 struct DropPane: View {
-    @AppStorage("dropEnabled") private var enabled = true
     @AppStorage("dropAutoDiscover") private var autoDiscover = true
     @AppStorage("dropPreference") private var preference = DropPreference.automatic.rawValue
     @AppStorage("dropBluetoothPush") private var push = true
@@ -586,17 +586,17 @@ struct DropPane: View {
     @AppStorage("dropKeepHistory") private var keepHistory = true
 
     var body: some View {
-        let m = DropModel.shared
-        Form {
+        let m = DropModel.shared, enabled = IslandSwitch.isOn(.drop)
+        SettingsForm {
             Section { PaneHeader(pane: .drop, detail: "Send files to Windows PCs and Android phones with the sharing they already have: Nearby sharing and Quick Share. Nothing to install on the other device.") }
+            Section { IslandSwitch(pane: .drop) }
             Section {
-                Toggle("Veylit Drop", isOn: $enabled)
-                Toggle("Look for devices automatically", isOn: $autoDiscover).disabled(!enabled)
+                SettingToggle("Find nearby devices automatically", isOn: $autoDiscover).disabled(!enabled)
                 Picker("Connect using", selection: $preference) {
                     ForEach(DropPreference.allCases) { Text($0.title).tag($0.rawValue) }
-                }.disabled(!enabled)
-                Toggle("Show when a send finishes", isOn: $notify).disabled(!enabled)
-            } footer: {
+                }.setting("Connect using").disabled(!enabled)
+                SettingToggle("Tell me when files are sent", isOn: $notify).disabled(!enabled)
+            } header: { GroupTitle("Sending") } footer: {
                 Text("Veylit looks only while the Drop tab is open or files are being dragged. Automatic uses your network first and Bluetooth only when a PC can't be reached over it. Android phones always use your network.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -607,29 +607,19 @@ struct DropPane: View {
                     Text("Only in this test copy. After a send, the history below shows how fast the PC asked for data.").font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Section("Other ways to send") {
-                Toggle(isOn: $push) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Bluetooth file transfer to paired PCs")
-                        Text("Slow (Bluetooth speed). The PC must open “Receive files” first.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }.disabled(!enabled)
-                Toggle(isOn: $linkOn) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Download links")
-                        Text("For any PC or phone on the same network. Opens in a browser.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }.disabled(!enabled)
-                Picker("Links expire after", selection: $minutes) {
-                    Text("5 minutes").tag(5); Text("15 minutes").tag(15); Text("1 hour").tag(60)
-                }.disabled(!enabled || !linkOn)
-            }
             Section {
-                Toggle("Only show devices I've sent to before", isOn: Binding(get: { m.knownOnly }, set: { m.knownOnly = $0 })).disabled(!enabled)
+                SettingToggle("Send by Bluetooth to paired PCs", detail: "Slow (Bluetooth speed). The PC must open “Receive files” first.", isOn: $push).disabled(!enabled)
+                SettingToggle("Send with a download link", detail: "For any PC or phone on the same network. Opens in a browser.", isOn: $linkOn).disabled(!enabled)
+                Picker("Links stop working after", selection: $minutes) {
+                    Text("5 minutes").tag(5); Text("15 minutes").tag(15); Text("1 hour").tag(60)
+                }.setting("Links stop working after").disabled(!enabled || !linkOn)
+            } header: { GroupTitle("Other ways to send") }
+            Section {
+                SettingToggle("Show only devices I've used", isOn: Binding(get: { m.knownOnly }, set: { m.knownOnly = $0 })).disabled(!enabled)
                 ForEach(m.hidden.sorted { $0.value.localizedCaseInsensitiveCompare($1.value) == .orderedAscending }, id: \.key) { key, name in
                     LabeledContent(name) { Button("Show Again") { m.unhide(key) }.buttonStyle(.borderless) }
                 }
-            } header: { Text("Other people's devices") } footer: {
+            } header: { GroupTitle("Other people's devices") } footer: {
                 Text("Right-click a device in the island to hide it. Hidden devices wait here.").font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -651,9 +641,9 @@ struct DropPane: View {
                     }
                 }
                 if !m.remembered.isEmpty { Button("Forget All Devices…", role: .destructive) { m.forgetAll() } }
-            } header: { Text("Remembered devices") }
+            } header: { GroupTitle("Remembered devices") }
             Section {
-                Toggle("Keep transfer history", isOn: $keepHistory)
+                SettingToggle("Keep a list of sent files", isOn: $keepHistory)
                 if m.history.isEmpty { Text("Nothing sent yet.").foregroundStyle(.secondary) }
                 ForEach(m.history.prefix(12)) { h in
                     LabeledContent {
@@ -667,7 +657,7 @@ struct DropPane: View {
                     }
                 }
                 if !m.history.isEmpty { Button("Clear History…", role: .destructive) { m.clearHistory() } }
-            } header: { Text("History") }
+            } header: { GroupTitle("History") }
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Nearby sharing and Quick Share are end-to-end encrypted. Files go straight to the other device; nothing is uploaded anywhere.", systemImage: "lock.fill")
@@ -677,8 +667,7 @@ struct DropPane: View {
                     Label("No analytics. History stays on this Mac.", systemImage: "hand.raised.fill")
                 }
                 .font(.callout).foregroundStyle(.secondary)
-            } header: { Text("Privacy & security") }
+            } header: { GroupTitle("Security") }
         }
-        .formStyle(.grouped)
     }
 }

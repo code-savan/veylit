@@ -31,6 +31,7 @@ extension P {
     /// Lighting a dark screen to show them. Off unless asked for: it turns the screen on, and off again.
     static var livingLightDark: Bool { livingLightLocked && bool("livingLightDark", false) }
     static var livingLightWake: Bool { livingLight && bool("livingLightWake", true) }
+    static var livingLightCopies: Bool { livingLight && bool("livingLightCopies", true) }
     static var livingLightMoments: Bool { livingLight && bool("livingLightMoments", true) }
     /// A `WakeStyle`, or "rotate" to take turns.
     static var wakeStyle: String { UserDefaults.standard.string(forKey: "wakeStyle") ?? WakeStyle.silk.rawValue }
@@ -90,7 +91,7 @@ struct LightUniforms {
     var hit: Float = 0, hitA: Float = 0                        // the splash as it lands on the island
     var unplug: Float = 0, unplugA: Float = 0
     var wake: Float = 1, wakeOn: Float = 0, style: Float = 0   // 0 = covers the screen, 1 = clear
-    var halo: Float = 0, warm: Float = 0
+    var halo: Float = 0, warm: Float = 0, cool: Float = 0
     var pillX: Float = 0, pillY: Float = 0, pillW: Float = 0, pillH: Float = 0, pillR: Float = 0
     var W: Float = 0, H: Float = 0, scale: Float = 1
     var ox: Float = 0, oy: Float = 0                           // where this layer sits on the screen
@@ -135,7 +136,7 @@ final class LightRenderer: @unchecked Sendable {
     private static let source = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak; };
+    struct U { float t,plug,plugA,tail,hit,hitA,unplug,unplugA,wake,wakeOn,style,halo,warm,cool,pillX,pillY,pillW,pillH,pillR,W,H,scale,ox,oy,side,peak; };
     struct V { float4 p [[position]]; };
     vertex V lightVertex(uint i [[vertex_id]]) { float2 q=float2((i<<1)&2,i&2); return { float4(q*2-1,0,1) }; }
 
@@ -253,7 +254,7 @@ final class LightRenderer: @unchecked Sendable {
       }
       if(u.halo>0||u.hitA>0){
         float d=max(box(q,float2(u.pillW,u.pillH)*0.5,u.pillR),0.0), low=smoothstep(108.0,55.0,p.y), an=atan2(q.x,q.y+u.pillH);
-        float3 tone=mix(mix(mint,float3(0.20,0.72,1.0),saturate(d/34.0)),amber,saturate(u.warm));
+        float3 tone=mix(mix(mint,float3(0.20,0.72,1.0),saturate(d/34.0)),amber,saturate(u.warm)); tone=mix(tone,float3(0.14,0.42,1.0),saturate(u.cool));
         L+=(0.85*exp(-d/2.4)*mix(tone,pearl,0.45)+(0.42*exp(-d/13.0)+0.14*exp(-d/36.0))*tone*(0.75+0.5*n1(an*4.0+u.t*3.0)))*u.halo*low;
         if(u.hitA>0){ float R=66.0*u.hit, k=u.hitA*low; float3 dd=abs(d-R+float3(-0.6,0.0,0.6));
           L+=(exp(-dd/1.8)*0.85+exp(-dd/9.0)*0.30*tone+exp(-abs(d-R*0.55)/3.0)*0.35*tone)*k;
@@ -279,7 +280,8 @@ enum WakeStyle: String, CaseIterable {
 /// step through it.
 enum LightScore {
     enum Reaction: Equatable {
-        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool)
+        case plugIn, unplug, wake(WakeStyle), glow(warm: Bool), pulse(Pulse)
+        enum Pulse { case copy, undo, shelf }
         var isWake: Bool { if case .wake = self { true } else { false } }
     }
 
@@ -294,6 +296,7 @@ enum LightScore {
         case .wake(.ripple): 1.15
         case .wake(.sunrise): 1.35
         case .glow: 0.9
+        case .pulse: 0.75
         }
     }
 
@@ -340,6 +343,11 @@ enum LightScore {
         case .glow(let warm):
             u.warm = warm ? 1 : 0
             u.halo = ramp(0, 0.3, t) * (1 - ramp(0.4, 0.88, t)) * 0.8
+        case .pulse(let what):
+            // Quieter than the rest: people copy all day.
+            u.warm = what == .undo ? 1 : 0
+            u.cool = what == .shelf ? 1 : 0
+            u.halo = ramp(0, 0.18, t) * (1 - ramp(0.2, 0.72, t)) * 0.64
         }
     }
 }
@@ -378,19 +386,36 @@ final class LivingLight: NSObject {
     private(set) var frames = 0
     private var run = 0
     private var onArrival: (@MainActor () -> Void)?
+    private var pendingPreview: (@MainActor () -> Void)?
     private var awake: NSObjectProtocol?
+    private var lastPulse = Date.distantPast
+    private var startWidth: Float = 0
 
     static let stripDepth: CGFloat = 112
 
     static var gentle: Bool { Motion.reduceMotion }
 
     /// Compiles the shader off the main thread so the first reaction is instant.
-    func prepare() {
-        guard P.livingLight, renderer == nil, !preparing else { return }
+    func prepare() { if P.livingLight { makeRenderer() } }
+
+    /// A preview plays even with the light off, when nothing was prepared at launch.
+    private func whenReady(_ play: @escaping @MainActor () -> Void) {
+        if renderer != nil { return play() }
+        pendingPreview = play
+        makeRenderer()
+    }
+
+    private func makeRenderer() {
+        guard renderer == nil, !preparing else { return }
         preparing = true
         DispatchQueue.global(qos: .utility).async {
             let r = LightRenderer()
-            DispatchQueue.main.async { MainActor.assumeIsolated { LivingLight.shared.renderer = r; LivingLight.shared.preparing = false } }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                let light = LivingLight.shared
+                light.renderer = r; light.preparing = false
+                if r != nil { light.pendingPreview?() }
+                light.pendingPreview = nil
+            } }
         }
     }
 
@@ -520,6 +545,12 @@ final class LivingLight: NSObject {
         play(.glow(warm: warm))
     }
 
+    /// One beat around the island. Call it before the island widens, so they grow together.
+    func pulse(_ what: LightScore.Reaction.Pulse) {
+        guard Date().timeIntervalSince(lastPulse) > 1, coveredAt == nil, panel == nil, !LockCards.isLocked else { return }
+        if play(.pulse(what)) { lastPulse = Date() }
+    }
+
     /// Puts the veil up while nobody can see the desktop.
     func cover() {
         guard P.livingLightWake, !Self.gentle, coveredAt == nil, renderer != nil,
@@ -555,17 +586,23 @@ final class LivingLight: NSObject {
         return WakeStyle.allCases[abs(turn) % WakeStyle.allCases.count]
     }
 
+    func preview(_ reaction: LightScore.Reaction) { whenReady { LivingLight.shared.play(reaction) } }
+
     func previewPower() {
-        guard renderer != nil else { prepare(); return }
-        if Self.gentle { play(.glow(warm: false)); return }
+        if Self.gentle { return preview(.glow(warm: false)) }
+        whenReady { LivingLight.shared.playPower() }
+    }
+
+    private func playPower() {
         guard play(.plugIn) else { return }
         let level = Double(SystemModel.shared.batteryLevel) / 100
         onArrival = { IslandModel.shared.showHUD(.battery, value: level, charging: true, seconds: 2) }
     }
 
     /// Dims the screen first, so it looks as it will on wake.
-    func previewWake() {
-        guard renderer != nil else { prepare(); return }
+    func previewWake() { whenReady { LivingLight.shared.dimThenWake() } }
+
+    private func dimThenWake() {
         guard !Self.gentle, coveredAt == nil, let c = IslandController.shared else { return }
         finish()
         let p = makePanel(on: c.lightScreen)
@@ -577,7 +614,8 @@ final class LivingLight: NSObject {
                 let light = LivingLight.shared
                 guard light.panel === p, light.coveredAt == nil else { return }
                 p.alphaValue = 1
-                if !light.play(.wake(light.nextWake())) { light.finish() }
+                let style = WakeStyle(rawValue: P.wakeStyle) ?? WakeStyle.allCases.randomElement()!   // leaves the turns as they were
+                if !light.play(.wake(style)) { light.finish() }
             }
         }
     }
@@ -601,6 +639,7 @@ final class LivingLight: NSObject {
         base.W = Float(size.width); base.H = Float(size.height)
         base.pillX = Float(pill.midX - screen.frame.minX); base.pillY = Float(screen.frame.maxY - pill.maxY)
         base.pillW = Float(pill.width); base.pillH = Float(pill.height); base.pillR = Float(min(IslandModel.shared.cornerRadius, pill.height / 2))
+        startWidth = base.pillW
         base.side = ChargerSide.current(on: IslandController.displayID(screen)).rawValue
 
         base.peak = Float(pow(min(max(screen.maximumPotentialExtendedDynamicRangeColorComponentValue, 1), 3), 1 / 2.2))
@@ -613,7 +652,7 @@ final class LivingLight: NSObject {
         let rects: [CGRect]
         switch r {
         case .wake: rects = [whole]
-        case .glow: rects = [top]
+        case .glow, .pulse: rects = [top]
         case .plugIn, .unplug: rects = [top] + (base.side != ChargerSide.right.rawValue ? [left] : []) + (base.side != ChargerSide.left.rawValue ? [right] : [])
         }
         let scale = r.isWake ? 1 : screen.backingScaleFactor
@@ -663,7 +702,12 @@ final class LivingLight: NSObject {
         if t >= LightScore.arrival, let arrived = onArrival { onArrival = nil; arrived() }
         // Follow the island as it opens, so the glow keeps to its edge.
         if let pill = IslandController.shared?.lightPill {
-            base.pillW += (Float(pill.width) - base.pillW) * 0.2
+            if case .pulse = r {
+                let grown = Self.gentle ? Double(LightScore.ramp(0, 0.18, t)) : Motion.morphSpring.value(target: 1, time: t)
+                base.pillW = startWidth + (Float(pill.width) - startWidth) * Float(grown)
+            } else {
+                base.pillW += (Float(pill.width) - base.pillW) * 0.2
+            }
             base.pillH += (Float(pill.height) - base.pillH) * 0.2
         }
         LightScore.apply(r, at: t, to: &base)

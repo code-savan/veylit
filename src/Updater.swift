@@ -137,7 +137,7 @@ final class Updater {
                 try sigData.write(to: dmgURL.appendingPathExtension("sig"))
                 let app = try await Updater.extract(dmgURL, into: dir, expecting: r.version)
                 ready(app, r.version)
-                LiveCenter.shared.post(title: "Veylit \(r.version) is ready", detail: Updater.autoInstall ? "It installs by itself when you're away." : "Install it from Settings › About.", kind: "download", notify: false)
+                LiveCenter.shared.post(title: "Veylit \(r.version) is ready", detail: Updater.autoInstall ? "It installs by itself when you're away." : "Install it from Settings › General.", kind: "download", notify: false)
             } catch {
                 state = .failed(error.localizedDescription)
             }

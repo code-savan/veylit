@@ -12,7 +12,7 @@ Veylit is a free, open-source Dynamic Island for the Mac. It turns the notch at 
 - On a MacBook with a notch, the island wraps around the camera. On Macs without a notch, Veylit draws a matching island at the top centre of the screen.
 - The island has three states: compact, peek (grows briefly to show something new) and expanded (a card with tabs, opened by hover or click).
 - Updates itself: it checks GitHub once a day, verifies each download with the project's Ed25519 key, and installs it when you're away from your Mac or when you quit Veylit.
-- Privacy: it hides titles, notes and alerts automatically while the screen is shared or mirrored. The app sends an anonymous daily count (random ID, app and macOS version), which can be turned off in Settings › About.
+- Privacy: it hides titles, notes and alerts automatically while the screen is shared or mirrored. The app sends an anonymous daily count (random ID, app and macOS version), which can be turned off in Settings › Privacy & Lock Screen.
 - Made by Code Savan (https://x.com/iamcodesavan).
 
 ## Features

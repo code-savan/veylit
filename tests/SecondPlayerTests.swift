@@ -4,6 +4,7 @@ import AppKit
 var failed = 0
 func check(_ what: String, _ ok: Bool) { print(ok ? "  ok    \(what)" : "  FAIL  \(what)"); if !ok { failed += 1 } }
 
+UserDefaults.standard.register(defaults: [Module.media.key: true, Module.notes.key: true])
 MainActor.assumeIsolated {
     let second = SecondPlayer.shared, media = MediaModel.shared
     let spotify = "com.spotify.client", music = "com.apple.Music"

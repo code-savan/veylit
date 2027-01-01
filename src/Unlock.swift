@@ -36,9 +36,11 @@ final class Unlock {
         return age >= 0 && age < grace
     }
 
+    func locks(_ place: Place) -> Bool { place.on && !Self.fresh(lastYes) }
+
     /// Runs `then` right away when nothing is locked, or after a yes. A no does nothing.
     func open(_ place: Place, then: @escaping @MainActor () -> Void) {
-        if !place.on || Self.fresh(lastYes) { return then() }
+        if !locks(place) { return then() }
         confirm(place.reason) { if $0 { then() } }
     }
 

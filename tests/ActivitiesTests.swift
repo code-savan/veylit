@@ -9,6 +9,10 @@ func check(_ condition: Bool, _ message: String) {
 
 @MainActor
 func runTests() {
+    let own = FileManager.default.temporaryDirectory.appendingPathComponent("veylit-activities-\(getpid())")
+    P.supportRoot = own; defer { try? FileManager.default.removeItem(at: own) }
+    for module in Module.allCases { P.set(true, module.key) }
+    defer { for module in Module.allCases { P.set(nil, module.key) } }
     // Focus timer
     let model = Activities.shared
     model.reset()
@@ -85,6 +89,71 @@ func runTests() {
     island.mode = .compact
     island.geometry = IslandGeometry(hasNotch: true, notchWidth: 200, barHeight: 32)
     check(island.targetSize.width == 200 + IslandModel.shared.flare * 2 && island.targetSize.height == 32, "on a notched Mac the island matches the notch")
+
+    // Files on the Shelf stay beside the notch
+    let shelved = model.files
+    func shelf(_ n: Int) { model.files = (0..<n).map { URL(fileURLWithPath: "/tmp/file\($0).txt") } }
+    for (n, wing) in [(1, 36.0), (2, 58), (3, 80), (4, 102), (30, 102)] {
+        shelf(n)
+        check(island.compactKind == .shelf && island.wing(for: .shelf) == wing, "\(n) on the Shelf")
+    }
+    shelf(1); model.start(minutes: 5)
+    check(island.compactKind == .timer && island.showsShelf(for: .timer) && island.wing(for: .timer) == 58, "the timer keeps the right side, and its room")
+    shelf(3)
+    check(island.wing(for: .timer) == 80, "three files need more")
+    check(![CompactKind.privacy, .alarm, .hud, .echo, .drop, .task].contains { island.showsShelf(for: $0) }, "these take both sides")
+    for (n, scale, icons, more) in [(3, 1.0, 3, 0), (5, 1, 3, 2), (30, 1, 3, 27), (5, 0.6, 1, 4), (5, 0.4, 1, 0), (2, 0, 1, 0)] {
+        shelf(n); island.restingWidthScale = scale
+        let fit = island.shelfFit(for: .shelf)
+        check(fit.icons == icons && fit.more == more, "\(n) files at \(Int(scale * 100))% show \(fit.icons) whole icons and +\(fit.more)")
+    }
+    for n in 1...30 { for step in 0...20 {
+        shelf(n); island.restingWidthScale = Double(step) / 20
+        let icons = CGFloat(island.shelfFit(for: .shelf).icons)
+        check(icons >= 1 && icons * 22 - 4 <= island.restingWing(for: .shelf) - island.restingPadding, "no icon is cut")
+    } }
+    island.restingWidthScale = 1
+    shelf(0)
+    check(!island.showsShelf(for: .timer) && island.wing(for: .timer) == 58, "an empty Shelf leaves the timer as it was")
+    model.reset(); model.files = shelved
+
+    // What was copied or brought back
+    let clip = ClipItem(kind: .text, text: "hello"), back = RecentAction(kind: .trash, name: "Invoice.pdf")
+    func wait(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    model.start(minutes: 5)
+    check(island.showEcho(.copied(clip)) && island.compactKind == .echo && island.targetSize.width == 200 + 72 + island.flare * 2, "a copy shows beside the notch, ahead of the timer")
+    check(IslandEcho.copied(clip).tab == .clips && IslandEcho.undone(back).tab == .recent, "each wears its own tab's icon")
+    island.showHUD(.volume, value: 0.5)
+    check(island.compactKind == .hud, "volume comes first")
+    island.hud = nil
+    model.privacy = true
+    check(island.compactKind == .privacy && !island.showEcho(.copied(clip)), "privacy hides it and takes no more")
+    model.privacy = false
+    wait(1.4)
+    island.showEcho(.undone(back))
+    wait(1.4)
+    check(island.echo == .undone(back), "a second one replaces it and starts the time again")
+    wait(1.2)
+    check(island.echo == nil && island.compactKind == .timer, "then the timer is back")
+    model.reset()
+    island.mode = .expanded
+    check(!island.showEcho(.copied(clip)), "not while the island is open")
+    island.mode = .compact
+    let notices = live.notices.count
+    RecentsModel.shared.tell([back], problem: nil)
+    check(island.echo == .undone(back) && live.visible == nil && live.notices.count == notices, "undo answers in the island, without a notice")
+    wait(IslandModel.echoSeconds + 0.3)
+    RecentsModel.shared.tell([], problem: "It's gone.")
+    check(island.echo == nil && live.visible?.title == "Couldn't undo", "what couldn't be undone is still explained")
+    live.dismissVisible()
+    RecentsModel.shared.tell([back], problem: "One is gone.")
+    check(island.echo == nil && live.visible != nil, "and so is half an undo")
+    live.dismissVisible()
+    UserDefaults.standard.set(false, forKey: "livingLightCopies")
+    RecentsModel.shared.tell([back], problem: nil)
+    check(!island.showEcho(.copied(clip)) && live.visible?.title == "Back where it was", "switched off, undo says it in words as before")
+    UserDefaults.standard.removeObject(forKey: "livingLightCopies")
+    live.dismissVisible(); live.notices.removeAll()
 
     // Collapsed width changes independently of the open card and previews.
     island.geometry = IslandGeometry(hasNotch: false, notchWidth: 0, barHeight: 24)
@@ -168,6 +237,28 @@ func runTests() {
     check((opens({ CGPoint(x: 700 + $0 * 40, y: 900) }, for: 1) ?? 9) < 0.18, "a throw to the top edge opens it right away")
     check((opens({ _ in CGPoint(x: 700, y: 885) }, for: 1, peeking: true) ?? 9) < 0.2, "a peek opens sooner")
 
+    // Tabs stay put while the pointer moves: a name opens where it stops
+    var names = TabNames(), clock = 0.0
+    func move(from x: Double, to end: Double, over tab: IslandTab, speed: Double) {
+        let path = stride(from: 0, through: abs(end - x), by: speed / 30)
+        for d in path { names.moved(to: CGPoint(x: end < x ? x - d : x + d, y: 14), over: tab, now: clock); clock += 1.0 / 30 }
+    }
+    func rest(_ seconds: Double) { clock += seconds; names.waited(now: clock) }
+    move(from: 200, to: 172, over: .recent, speed: 60); move(from: 170, to: 142, over: .drop, speed: 60); move(from: 140, to: 125, over: .media, speed: 60)
+    check(names.hovered == .media && names.named(open: .clips) == .clips, "on the way to Now Playing, Undo lights up but nothing moves")
+    rest(0.3)
+    check(names.named(open: .clips) == .media, "stopping on a tab opens its name")
+    move(from: 125, to: 112, over: .media, speed: 60); move(from: 110, to: 82, over: .today, speed: 60)
+    check(names.hovered == .today && names.named(open: .clips) == .media, "and it stays open until the pointer stops somewhere else")
+    names.picked()
+    check(names.named(open: .today) == .today, "a click says the name of the tab it opens")
+    rest(0.3)
+    check(names.named(open: .clips) == .clips, "and starts the wait again")
+    move(from: 82, to: 60, over: .focus, speed: 30)
+    check(names.hovered == .focus && names.named(open: .today) == .today, "a slow pointer hasn't stopped")
+    names.left(); rest(0.3)
+    check(names.hovered == nil && names.named(open: .today) == .today, "leaving the tabs gives the name back to the open one")
+
     // Other people's devices can be kept off the send list
     let drop = DropModel.shared
     drop.addDebugDevice(name: "MY-PC", host: "127.0.0.1", port: 9, type: 9); drop.addDebugDevice(name: "NEXT-DOOR", host: "127.0.0.1", port: 9, type: 9)
@@ -206,6 +297,128 @@ func runTests() {
     let buds = BTDevice(id: "x", name: "AirPods", kind: .airpods, connected: true, single: nil, left: 40, right: 15, caseLevel: 80)
     check(buds.lowest == 15 && buds.isEarbuds && buds.isAudio, "lowest earbud level is what matters")
 
+    // Switched off modules
+    func turn(_ module: Module, _ on: Bool) { P.set(on, module.key); island.tabsChanged() }
+    island.mode = .compact; model.reset(); live.activities = []; live.stopAlarm()
+    turn(.media, true); island.tab = .media
+    turn(.media, false)
+    check(IslandTab.home == .focus && island.tab == .focus && !IslandTab.bar.contains(.media), "without Now Playing the island lands on Focus")
+    island.select(.media)
+    check(island.tab == .focus, "a tab that's off can't be opened")
+    island.tab = .help
+    check(island.relevantTab == .focus, "leaving Shortcuts goes to Focus too")
+
+    turn(.today, false)
+    check(!IslandTab.bar.contains(.today), "Today is gone")
+    live.upsertActivity(LiveActivity(id: "off", app: "Test", symbol: "bolt.fill", title: "Hidden", detail: "", progress: nil, source: .shortcut))
+    check(live.activities.isEmpty, "no live activity without the tab that shows it")
+    live.setAlarm(Date().addingTimeInterval(60))
+    check(IslandTab.bar.contains(.today) && TodayLayout.height == 46, "an alarm keeps Today, down to its own row")
+    model.privacy = true
+    live.alarmDate = Date().addingTimeInterval(-1); live.tick()
+    model.privacy = false
+    check(live.alarmRinging && island.relevantTab == .today, "a ringing alarm can still be stopped")
+    live.snooze()
+    check(IslandTab.bar.contains(.today), "and snoozed")
+    live.stopAlarm()
+    check(!IslandTab.bar.contains(.today), "then Today goes")
+
+    model.note = "Pinned line"; model.taskPinned = true
+    turn(.notes, true)
+    check(island.compactKind == .task, "a pinned line shows in the notch")
+    turn(.notes, false)
+    check(island.compactKind == .idle && model.taskPinned, "not without Notes, which keeps the choice")
+    check(!Help.shortcuts.contains { $0.id == 2 } && !Help.gestures().contains { $0.name.contains("song") }, "help leaves out what's off")
+    model.note = ""; model.taskPinned = false
+    P.set(true, "clipsTab"); island.tabsChanged(); island.select(.clips)
+    check(island.tab == .clips && IslandTab.bar.contains(.clips), "Clipboard can have its own tab")
+    P.set(false, "clipboardHistory"); island.tabsChanged()
+    check(island.tab == .focus && !IslandTab.bar.contains(.clips), "and leaves with the history")
+
+    // What a new Mac gets, what an update keeps, and Reset Settings
+    func start() { Preferences.forget(); P.set(nil, "clipboardHistory"); P.set(nil, "modulesSettled") }
+    start(); Module.launched(knownUser: false); island.tabsChanged()
+    check(IslandTab.bar == [.clips, .shelf, .focus, .recent] && IslandTab.home == .focus, "a new Mac starts with four tabs, got \(IslandTab.bar)")
+    check(!P.headerBelowNotch, "beside the notch")
+    check(!TourScene.everything.contains(.music) && !TourStep.all.contains { $0.scene == .send }, "the tour shows only those")
+    for module in Module.allCases { P.set(true, module.key) }; island.tabsChanged()
+    check(IslandTab.bar == [.clips, .shelf, .focus, .media, .today, .drop, .recent], "what you add goes before Undo, got \(IslandTab.bar)")
+    start(); P.set(false, Module.media.key); Module.launched(knownUser: true)
+    check(Module.enabled == [.today, .drop, .notes], "an update keeps what was on, and what was switched off")
+    check(!P.clipsTab, "and doesn't add the Clipboard tab, which was off")
+    check(P.headerBelowNotch, "nor move the tabs up beside the notch")
+    start(); P.set(true, "clipsTab"); P.set(false, "headerBelowNotch"); Module.launched(knownUser: true)
+    check(P.clipsTab && !P.headerBelowNotch, "unless that was chosen")
+    P.set(true, "touchIDClips"); P.set(168.0, "historyHours"); P.set(true, "compactIsland")
+    Preferences.forget(); Module.launched(knownUser: true); island.tabsChanged()
+    check(Module.enabled.isEmpty && P.clipsTab && !P.compactIsland, "a reset goes back to the simple island, and stays there")
+    check(P.bool("touchIDClips", false) && P.double("historyHours", 24) == 168, "but not locks or history")
+    P.set(nil, "touchIDClips"); P.set(nil, "historyHours"); P.set(nil, "modulesSettled")
+    P.set(true, "headerBelowNotch"); island.headerBelowNotch = true; Preferences.resetAll()
+    check(!P.headerBelowNotch && !island.headerBelowNotch, "a reset moves the tabs back beside the notch right away")
+
+    let source = try! FileManager.default.contentsOfDirectory(atPath: "src").map { try! String(contentsOfFile: "src/\($0)", encoding: .utf8) }.joined()
+    let settings = Set(source.matches(of: #/@AppStorage\("([^"]+)"\)/#).map { String($0.1) })
+    check(settings.count > 40 && Set(Preferences.reset).isDisjoint(with: Preferences.kept), "each setting is in one list")
+    let unsorted = settings.subtracting(Preferences.reset + Preferences.kept)
+    check(unsorted.isEmpty, "Preferences doesn't say what a reset does to \(unsorted.sorted())")
+
+    // The window never grows, so the tallest card has to fit in it
+    let tasks = FocusTasks.shared
+    for i in 1...8 { tasks.add("Task \(i)") }
+    tasks.remove(tasks.tasks[0].id, completed: true)
+    let before = (island.style, island.geometry)
+    island.mode = .expanded; island.tab = .focus
+    for timed in [false, true] {
+        if timed { model.start(minutes: 25) } else { model.reset() }
+        for style in IslandStyle.allCases { for bar in [24.0, 32, 38] { for (notch, below) in [(false, false), (true, false), (true, true)] {
+            island.style = style; island.geometry.barHeight = bar; island.geometry.hasNotch = notch; island.headerBelowNotch = below
+            let need = island.topInset + island.targetSize.height + Tips.height
+            check(need <= IslandController.canvas.height, "\(style) at \(bar) needs \(need)")
+        } } }
+    }
+    model.reset(); island.headerBelowNotch = false
+
+    // The header sits either side of the notch, whatever is switched on
+    let optional = Module.allCases.map(\.key) + ["spacesTab", "clipsTab"]
+    var most = 0
+    for mask in 0..<(1 << optional.count) {
+        for (i, key) in optional.enumerated() { P.set(mask & (1 << i) != 0, key) }
+        island.tabsChanged()
+        most = max(most, IslandTab.bar.count)
+        for compact in [false, true] { for notch in stride(from: 180.0, through: 230, by: 10) {
+            island.compact = compact; island.style = .notch
+            island.geometry = IslandGeometry(hasNotch: true, notchWidth: notch, barHeight: 38)
+            let free = (island.expandedWidth - notch) / 2 - island.cardInset
+            check(island.tabsWidth(island.tabWidth) + 8 <= free && island.toolsWidth + 8 <= free, "\(IslandTab.bar.count) tabs run into a \(notch) pt notch")
+            check(island.targetSize.width + 52 <= IslandController.canvas.width, "\(IslandTab.bar.count) tabs and the shadow don't fit in the window")
+            let width = island.expandedWidth
+            for tab in IslandTab.bar { island.tab = tab; check(island.expandedWidth == width, "\(tab) changes the width") }
+            island.headerBelowNotch = true
+            check(island.expandedWidth < 600 && island.expandedTop == 74, "below a \(notch) pt notch, \(IslandTab.bar.count) tabs take \(island.expandedWidth)")
+            check(island.tabsWidth(island.tabWidth) + 8 + island.toolsWidth <= island.expandedWidth - island.cardInset * 2, "and don't run into the buttons")
+            island.headerBelowNotch = false
+        } }
+    }
+    check(most == 8, "every tab was tried")
+    for key in optional { P.set(nil, key) }
+    island.tabsChanged(); island.tab = .focus; island.compact = false
+    island.geometry = IslandGeometry(hasNotch: true, notchWidth: 220, barHeight: 38)
+    check(island.expandedTop == 38 && (650...700).contains(island.expandedWidth), "the header is level with the notch, and four tabs keep it small: \(island.expandedWidth)")
+    island.geometry.barHeight = 32
+    check(island.expandedTop == 36, "a shallow notch still leaves room for the tabs")
+    island.headerBelowNotch = true
+    check(island.expandedTop == 68 && island.expandedWidth == 500, "below the notch, it's as narrow as without one")
+    island.style = .floating
+    check(island.expandedTop == 44 && island.expandedWidth == 500, "floating keeps its header in one row, whatever was chosen")
+    island.style = .notch; island.geometry = IslandGeometry(hasNotch: false, notchWidth: 0, barHeight: 24)
+    check(island.expandedTop == 36 && island.expandedWidth == 500, "so does a screen without a notch")
+    island.headerBelowNotch = false
+    island.compact = true
+    check(island.expandedWidth == 432, "and the smaller size")
+    island.compact = false
+    island.mode = .compact; (island.style, island.geometry) = before
+
     print("PASS: focus timer, note, audio, alarms, alerts, island sizing, styles, live activities, clipboard, devices, meeting links")
 }
 
@@ -216,6 +429,7 @@ let fixture = FileManager.default.homeDirectoryForCurrentUser.appendingPathCompo
 try "Shelf regression fixture".write(to: fixture, atomically: true, encoding: .utf8)
 Task { @MainActor in
     let model = Activities.shared
+    IslandModel.shared.mode = .expanded
     check(model.accept([NSItemProvider(object: fixture as NSURL)]), "drop accepted")
     for _ in 0..<30 {
         if model.files.contains(fixture) { break }
@@ -225,7 +439,13 @@ Task { @MainActor in
     IslandModel.shared.tab = .today
     IslandModel.shared.tab = .shelf
     check(model.files.contains(fixture), "switching tabs keeps staged files")
+    try? await Task.sleep(for: .seconds(0.5))
+    check(model.shelfLightDue, "the light waits while the island is open")
+    IslandModel.shared.mode = .compact; model.lightShelf()
+    try? await Task.sleep(for: .seconds(0.5))
+    check(!model.shelfLightDue, "and plays once it has closed")
     model.remove(fixture)
+    check(!model.shelfLightDue, "taking a file off the Shelf lights nothing")
     check(!model.files.contains(fixture) && FileManager.default.fileExists(atPath: fixture.path), "removing from the shelf never deletes the original")
     try? FileManager.default.removeItem(at: fixture)
     print("PASS: file drop, shelf retention, original files untouched")

@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-private func clock(_ seconds: Double) -> String {
+func playerClock(_ seconds: Double) -> String {
     let n = Int(max(0, seconds.isFinite ? seconds : 0))
     return n >= 3600 ? String(format: "%d:%02d:%02d", n / 3600, n / 60 % 60, n % 60) : String(format: "%d:%02d", n / 60, n % 60)
 }
@@ -36,6 +36,7 @@ struct MediaCard: View {
                       actionTitle: media.error == nil ? nil : "Reconnect", action: { MediaEngine.shared.retry() })
         } else {
             VStack(spacing: compact ? 7 : 12) {
+                if let picked = Players.shared.featured { PickedPlayerCard(player: picked) } else {
                 // Artwork, then title and artist held together as one unit.
                 HStack(alignment: .center, spacing: 14) {
                     Button { media.openApp() } label: {
@@ -61,10 +62,15 @@ struct MediaCard: View {
                 }
                 ScrubberRow()
                 ControlsRow()
-                if let other = SecondPlayer.shared.shown {
+                }
+                if !Players.shared.others.isEmpty {
+                    PlayerRows()
+                } else if Players.shared.list.isEmpty, let other = SecondPlayer.shared.shown {
                     SecondPlayerRow(track: other).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
+            .onAppear { Players.shared.enter() }
+            .onDisappear { Players.shared.leave() }
         }
     }
 }
@@ -134,12 +140,12 @@ private struct ScrubberRow: View {
         if media.duration > 0 {
             let elapsed = scrubbing ?? media.elapsed(at: Ticker.shared.now)
             HStack(spacing: 10) {
-                Text(clock(elapsed)).frame(width: 38, alignment: .leading)
+                Text(playerClock(elapsed)).frame(width: 38, alignment: .leading)
                 CapsuleSlider(value: elapsed / max(1, media.duration), tint: .white, label: "Playback position",
                               onChange: { scrubbing = $0 * media.duration },
                               onCommit: { media.scrub(to: $0 * media.duration); scrubbing = nil })
                     .animation(scrubbing == nil ? .linear(duration: 0.5) : nil, value: elapsed)
-                Text("−" + clock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
+                Text("−" + playerClock(media.duration - elapsed)).frame(width: 42, alignment: .trailing)
             }
             .font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(Ink.tertiary)
             .onAppear { Ticker.shared.acquire("island") }
@@ -216,6 +222,7 @@ private struct OutputPicker: View {
 
 enum TodayLayout {
     @MainActor static var height: CGFloat {
+        guard IslandModel.shared.modules.contains(.today) else { return 46 }
         let live = LiveCenter.shared, cal = CalendarModel.shared
         var h: CGFloat = 0
         let activities = min(2, live.activities.count)
@@ -230,8 +237,12 @@ enum TodayLayout {
 
 struct TodayCard: View {
     var body: some View {
+        if IslandModel.shared.modules.contains(.today) { everything } else { AlarmRow() }
+    }
+
+    private var everything: some View {
         let live = LiveCenter.shared
-        VStack(spacing: Space.s) {
+        return VStack(spacing: Space.s) {
             ForEach(live.activities.prefix(2)) { a in
                 Well(vertical: 6) { ActivityRow(activity: a) }.frame(height: 60)
             }
@@ -348,86 +359,6 @@ private struct AlarmRow: View {
     }
 }
 
-// MARK: - Focus
-
-struct FocusCard: View {
-    @State private var custom = 30
-    var body: some View {
-        let a = Activities.shared
-        if a.completed {
-            HStack(spacing: Space.l) {
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 40)).foregroundStyle(Ink.focus)
-                    .symbolEffect(.bounce, value: a.completed)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Session complete").font(.system(size: 16, weight: .semibold))
-                    Text("Nice work. Take a short break.").font(.system(size: 12)).foregroundStyle(Ink.secondary)
-                }
-                Spacer()
-                Button("Again") { a.start(minutes: max(1, Int(a.total / 60))) }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
-                Button("Done") { withAnimation(Motion.smooth) { a.reset() } }.buttonStyle(ChipButtonStyle())
-            }
-            .frame(maxHeight: .infinity)
-        } else if a.hasTimer {
-            HStack(spacing: Space.xl) {
-                ZStack {
-                    ProgressRing(progress: a.progress, tint: a.paused > 0 ? Ink.secondary : Ink.focus, lineWidth: 6)
-                    Text(a.timerText).font(.system(size: 18, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                }
-                .frame(width: 92, height: 92)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(a.paused > 0 ? "Paused" : "Focusing").font(.system(size: 16, weight: .semibold))
-                    Text(a.paused > 0 ? "\(Int(ceil(a.remaining / 60))) min left" : "Ends at \(a.endsAt.formatted(date: .omitted, time: .shortened))")
-                        .font(.system(size: 12)).foregroundStyle(Ink.secondary)
-                    Spacer(minLength: 6)
-                    HStack(spacing: Space.s) {
-                        Button { a.togglePause() } label: { Image(systemName: a.paused > 0 ? "play.fill" : "pause.fill").font(.system(size: 13, weight: .semibold)) }
-                            .buttonStyle(IconButtonStyle(size: 32, filled: true)).accessibilityLabel(a.paused > 0 ? "Resume" : "Pause")
-                        Button("+5 min") { a.extend() }.buttonStyle(ChipButtonStyle())
-                        Button("End") { withAnimation(Motion.smooth) { a.reset() } }.buttonStyle(ChipButtonStyle())
-                        Spacer()
-                        Button { a.awake.toggle() } label: { Image(systemName: a.awake ? "cup.and.saucer.fill" : "cup.and.saucer").font(.system(size: 11.5)) }
-                            .buttonStyle(IconButtonStyle(size: 30, filled: a.awake))
-                            .foregroundStyle(a.awake ? Ink.focus : Ink.secondary)
-                            .help(a.awake ? "Keeping your Mac awake" : "Keep Mac awake during the session")
-                    }
-                }
-                .frame(height: 92)
-            }
-            .frame(maxHeight: .infinity)
-        } else {
-            VStack(alignment: .leading, spacing: Space.m) {
-                HStack(spacing: Space.m) {
-                    Image(systemName: "timer").symbolRenderingMode(.monochrome).font(.system(size: 16, weight: .semibold)).foregroundStyle(Ink.focus)
-                        .frame(width: 34, height: 34).background(Circle().fill(Ink.focus.opacity(0.15)))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Start a focus session").font(.system(size: 14, weight: .semibold))
-                        Text("The time stays in your menu bar.").font(.system(size: 12)).foregroundStyle(Ink.secondary)
-                    }
-                    Spacer()
-                }
-                HStack(spacing: 6) {
-                    ForEach([15, 25, 50], id: \.self) { m in
-                        Button("\(m) min") { withAnimation(Motion.smooth) { a.start(minutes: m) }; haptic() }.buttonStyle(ChipButtonStyle())
-                    }
-                    Spacer(minLength: 4)
-                    HStack(spacing: 0) {
-                        Button { custom = max(5, custom - 5) } label: { Image(systemName: "minus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 26))
-                        Text("\(custom)").font(.system(size: 13, weight: .semibold, design: .rounded)).monospacedDigit().frame(width: 30)
-                            .contentTransition(.numericText())
-                        Button { custom = min(180, custom + 5) } label: { Image(systemName: "plus").font(.system(size: 10, weight: .bold)) }.buttonStyle(IconButtonStyle(size: 26))
-                    }
-                    .background(Capsule().fill(Ink.fill))
-                    .accessibilityElement(children: .contain).accessibilityLabel("Length, \(custom) minutes")
-                    .animation(Motion.snappy, value: custom)
-                    Button("Start") { withAnimation(Motion.smooth) { a.start(minutes: custom) }; haptic() }.buttonStyle(ChipButtonStyle(prominent: true, tint: Ink.focus))
-                }
-            }
-            .frame(maxHeight: .infinity)
-        }
-    }
-}
-
 // MARK: - Shelf
 
 struct ShelfCard: View {
@@ -443,21 +374,22 @@ struct ShelfCard: View {
                     .font(.system(size: 12)).foregroundStyle(a.shelfMessage.isEmpty ? Ink.secondary : Ink.alarm)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(IslandModel.shared.dropTargeted ? 0.5 : 0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(IslandModel.shared.dropTargeted ? 0.06 : 0.02)))
+            .background { DropOutline(radius: 16) }
             .padding(.bottom, 2)
         } else {
             VStack(spacing: Space.s) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.s) {
-                        ForEach(a.files, id: \.self) { url in
-                            FileTile(url: url, hovered: hovered == url)
-                                .onHover { hovered = $0 ? url : (hovered == url ? nil : hovered) }
-                                .transition(.scale(scale: 0.6).combined(with: .opacity))
+                HStack(spacing: Space.s) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: Space.s) {
+                            ForEach(a.files, id: \.self) { url in
+                                FileTile(url: url, hovered: hovered == url)
+                                    .onHover { hovered = $0 ? url : (hovered == url ? nil : hovered) }
+                                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                            }
                         }
+                        .padding(.vertical, 3)
                     }
-                    .padding(.vertical, 3)
+                    if a.files.count < Activities.shelfLimit { DropMoreTile() }
                 }
                 HStack(spacing: Space.s) {
                     Text(a.shelfMessage.isEmpty ? "\(a.files.count) item\(a.files.count == 1 ? "" : "s") · drag one out to use it" : a.shelfMessage)
@@ -471,7 +403,31 @@ struct ShelfCard: View {
     }
 }
 
+/// Where files can be dropped. It lights up while one is held over the island.
+private struct DropOutline: View {
+    let radius: CGFloat
+    var body: some View {
+        let over = IslandModel.shared.dropTargeted, shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(Color.white.opacity(over ? 0.06 : 0.02))
+            .overlay(shape.strokeBorder(Color.white.opacity(over ? 0.5 : 0.18), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+    }
+}
+
+private struct DropMoreTile: View {
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "tray.and.arrow.down.fill").font(.system(size: 17)).symbolEffect(.bounce, value: IslandModel.shared.dropTargeted)
+            Text("Drop more").font(.system(size: 10, weight: .medium))
+        }
+        .foregroundStyle(IslandModel.shared.dropTargeted ? Ink.primary : Ink.secondary)
+        .frame(width: FileTile.size.width, height: FileTile.size.height)
+        .background { DropOutline(radius: 14) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct FileTile: View {
+    static let size = CGSize(width: 80, height: 85)
     let url: URL
     let hovered: Bool
     var body: some View {
@@ -480,7 +436,7 @@ private struct FileTile: View {
             Text(url.lastPathComponent).font(.system(size: 10, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundStyle(Ink.secondary).frame(width: 68, height: 26, alignment: .top)
         }
-        .padding(6)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hovered ? Ink.fillHover : Ink.fill))
         .overlay(alignment: .topTrailing) {
             if hovered {

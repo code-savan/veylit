@@ -592,18 +592,17 @@ struct PetSection: View {
     @State private var chosen = P.pet
     @State private var walks = P.petWalks
     var body: some View {
-        Section("Pet") {
+        Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 12) {
                 PetOption(kind: nil, selected: chosen == nil) { pick(nil) }
                 ForEach(PetKind.allCases) { k in PetOption(kind: k, selected: chosen == k) { pick(k) } }
             }
             .padding(.vertical, 6)
-            if chosen != nil {
-                Toggle("Let it go for walks", isOn: $walks).onChange(of: walks) { _, on in PetStage.shared.setWalks(on) }
-            }
+            SettingToggle("Let it go for walks", isOn: $walks).disabled(chosen == nil)
+                .onChange(of: walks) { _, on in PetStage.shared.setWalks(on) }
             Text(chosen?.about ?? "A small companion for a quiet notch. Each one moves and behaves in its own way.")
                 .font(.caption).foregroundStyle(.secondary)
-        }
+        } header: { GroupTitle("Pet") }
     }
     private func pick(_ k: PetKind?) { chosen = k; withAnimation(Motion.pick(Motion.morph)) { PetStage.shared.choose(k) } }
 }

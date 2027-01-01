@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        Help.launched(knownUser: P.bool("onboarded", false) || P.defaults.object(forKey: "updateLastChecked") != nil)
+        let knownUser = P.bool("onboarded", false) || P.defaults.object(forKey: "updateLastChecked") != nil
+        Module.launched(knownUser: knownUser); Help.launched(knownUser: knownUser)
         let env = ProcessInfo.processInfo.environment
         island = env["VEYLIT_SKIP_PANEL"] == nil ? IslandController() : nil
         SecondPlayer.shared.start()
@@ -37,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
         Activities.shared.restoreShelf()
+        _ = FocusTasks.shared
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()
         PetStage.shared.schedule(first: true)
@@ -80,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { openSettings(); return true }
     func applicationWillTerminate(_ notification: Notification) {
         Updater.shared.installOnQuitIfReady()
-        MediaEngine.shared.stop(); Activities.shared.awake = false
+        MediaEngine.shared.stop(); Players.shared.stop(); Activities.shared.awake = false
     }
 
     private func setupStatusItem() {
@@ -125,19 +127,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func checkForUpdates() {
         if case .ready = Updater.shared.state { Updater.shared.installAndRelaunch(); return }
         Updater.shared.check(userInitiated: true)
-        openSettings(pane: .about)
+        openSettings(pane: .general, at: "Updates")
     }
 
-    func openSettings(pane: SettingsPane? = nil) {
-        if let pane { SettingsRoot.initialPane = pane; resetSettingsWindow() }
+    func openSettings(pane: SettingsPane? = nil, at target: String? = nil) {
+        if let pane { SettingsModel.shared.open(pane, at: target) }
         if settingsWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 540),
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 540),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Veylit"
             w.titlebarAppearsTransparent = true
             w.toolbarStyle = .unified
             w.contentView = NSHostingView(rootView: SettingsRoot())
-            w.setContentSize(NSSize(width: 760, height: 540))
+            w.setContentSize(NSSize(width: 780, height: 540))
             w.center()
             w.isReleasedWhenClosed = false
             // Without this, a menu bar app's window opens on top of whatever app is
@@ -150,7 +152,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    func resetSettingsWindow() { settingsWindow?.close(); settingsWindow = nil }
 
     func snapshotSettings(to path: String) {
         guard let view = settingsWindow?.contentView?.superview ?? settingsWindow?.contentView,
@@ -187,6 +188,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showIsland() { if IslandModel.shared.mode != .expanded { island?.toggle() } }
     @objc func undoLast() { RecentsModel.shared.undoLast() }
     @objc func showTour() { Tour.show() }
+    func syncHotKeys() { hotKeys.sync() }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        guard item.action == #selector(quickNote) else { return true }
+        item.toolTip = P.notes ? nil : "Notes is turned off in Settings."
+        return P.notes
+    }
+
     @objc func quickNote() { NoteWindow.shared.toggle() }
     @objc func startFocus() { Activities.shared.start(); island?.open(.focus) }
     @objc func togglePrivacy() { PrivacyGuard.shared.manualToggle(); withAnimation(Motion.smooth) { Activities.shared.privacy.toggle() } }
@@ -210,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 final class HotKeys {
     private var handler: EventHandlerRef?
-    private var keys: [EventHotKeyRef] = []
+    private var keys: [UInt32: EventHotKeyRef] = [:]
 
     static func perform(_ id: UInt32) {
         Task { @MainActor in
@@ -236,13 +244,21 @@ final class HotKeys {
             HotKeys.perform(id.id)
             return noErr
         }, 1, &spec, nil, &handler)
+        sync()
+    }
+
+    /// A shortcut that's switched off is given back, so other apps can have it.
+    func sync() {
         for (id, key) in [(UInt32(1), UInt32(kVK_Space)), (2, UInt32(kVK_ANSI_N)), (3, UInt32(kVK_ANSI_P)), (4, UInt32(kVK_ANSI_V)), (5, UInt32(kVK_ANSI_Z))] {
+            let wanted = id != 2 || P.notes
+            if !wanted, let ref = keys.removeValue(forKey: id) { UnregisterEventHotKey(ref) }
+            guard wanted, keys[id] == nil else { continue }
             var ref: EventHotKeyRef?
-            if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys.append(ref) }
+            if RegisterEventHotKey(key, Self.modifiers, EventHotKeyID(signature: 0x56594C54, id: id), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { keys[id] = ref }
         }
     }
 
-    deinit { for key in keys { UnregisterEventHotKey(key) }; if let handler { RemoveEventHandler(handler) } }
+    deinit { for key in keys.values { UnregisterEventHotKey(key) }; if let handler { RemoveEventHandler(handler) } }
 }
 
 // MARK: - Developer helpers
@@ -386,7 +402,7 @@ enum Debug {
             let path = q("path") ?? NSTemporaryDirectory() + "veylit-lock.png"
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { q("render") == "1" ? LockCards.shared.render(to: path) : LockCards.shared.snapshot(to: path) }
         case "/settings":
-            if let pane = q("pane").flatMap(SettingsPane.init(rawValue:)) { SettingsRoot.initialPane = pane; AppDelegate.shared?.resetSettingsWindow() }
+            if let pane = q("pane").flatMap(SettingsPane.init(rawValue:)) { SettingsModel.shared.open(pane, at: q("at")) }
             AppDelegate.shared?.openSettings()
             if let path = q("path") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { AppDelegate.shared?.snapshotSettings(to: path) }

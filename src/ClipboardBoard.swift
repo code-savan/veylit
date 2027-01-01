@@ -56,7 +56,7 @@ struct ClipboardTray: View {
                 Button("Clear History (Keep Pinned)") { model.clear() }
                 Button("Clear Everything") { model.clear(keepPinned: false) }
                 Divider()
-                Button("Clipboard Settings…") { ClipboardController.shared.hide(); AppDelegate.shared?.openSettings(pane: .clipboard) }
+                Button("Clipboard Settings…") { ClipboardController.shared.hide(); AppDelegate.shared?.openSettings(pane: .clips) }
             } label: { Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).frame(width: 28, height: 28) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
         }

@@ -67,7 +67,6 @@ enum DropPreference: String, CaseIterable, Identifiable {
 }
 
 extension P {
-    static var drop: Bool { bool("dropEnabled", true) }
     static var dropAutoDiscover: Bool { bool("dropAutoDiscover", true) }
     static var dropPreference: DropPreference { DropPreference(rawValue: defaults.string(forKey: "dropPreference") ?? "") ?? .automatic }
     static var dropBluetoothPush: Bool { bool("dropBluetoothPush", true) }
@@ -880,18 +879,30 @@ final class DropModel {
         }
     }
 
+    /// Veylit Drop was turned off: nothing may stay reachable with no tab to stop it from.
+    func switchOff() {
+        transfers.filter(\.active).forEach(cancel)
+        linkTask?.cancel()
+        stopLink(); closeInvite(); clearStaged()
+    }
+
     // MARK: download link
 
     func shareLink(urls given: [URL]? = nil) {
         guard P.dropLink else { return }
         let urls = given ?? staged
         guard !urls.isEmpty else { return }
-        Task {
+        let previous = linkTask
+        linkTask = Task {
+            // They share one server: a cancelled link would stop this one.
+            await previous?.value
+            let tmp = DropTransfer(device: DropDevice(id: "link", name: "Link"), urls: urls, method: .link, forced: .link)
             do {
-                let tmp = DropTransfer(device: DropDevice(id: "link", name: "Link"), urls: urls, method: .link, forced: .link)
                 let files = try await prepare(tmp)
                 let minutes = P.dropLinkMinutes
+                guard !Task.isCancelled else { cleanup(tmp.id); return }
                 let url = try await server.start(files: files, lifetime: minutes * 60, owner: DropModel.macName)
+                guard !Task.isCancelled else { server.stop(); cleanup(tmp.id); return }
                 withAnimation(Motion.pick(Motion.morph)) {
                     link = DropLinkState(url: url, qr: DropLinkServer.qrImage(for: url, size: 92), expires: Date().addingTimeInterval(minutes * 60),
                                          names: files.map(\.name), bytes: files.reduce(0) { $0 + $1.size })
@@ -900,10 +911,11 @@ final class DropModel {
                 linkTemp = tmp.id
                 startTicker()
             } catch {
-                lastError = error.localizedDescription
+                if Task.isCancelled { cleanup(tmp.id) } else { lastError = error.localizedDescription }
             }
         }
     }
+    @ObservationIgnored private var linkTask: Task<Void, Never>?
     @ObservationIgnored private var linkTemp: UUID?
 
     /// Stops a slow send and offers the same files as a link instead.
@@ -1028,8 +1040,8 @@ final class DropServices: NSObject {
     @objc func dropFiles(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         let urls = (pboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
         guard !urls.isEmpty else { error.pointee = "No files to send." as NSString; return }
+        guard P.drop else { error.pointee = "Veylit Drop is turned off in Veylit Settings." as NSString; return }
         Task { @MainActor in
-            guard P.drop else { return }
             DropModel.shared.stage(urls)
             IslandController.shared?.open(.drop, pinned: true)
         }

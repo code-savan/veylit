@@ -10,7 +10,23 @@ enum TourScene: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     /// The features on the last card, in the order they play.
-    static let everything: [TourScene] = [.music, .send, .copies, .note, .undo, .shelf, .focus, .meeting, .devices, .privacy, .light, .desktops]
+    static var everything: [TourScene] {
+        [.copies, .shelf, .focus, .music, .meeting, .desktops, .send, .undo, .note, .devices, .privacy, .light].filter(\.isOn)
+    }
+    /// The island opening on what it usually opens on.
+    static var opening: TourScene { P.music ? .music : P.focusTab ? .focus : .copies }
+    /// Nothing about a part that's switched off. Undo and Desktops have something to show without their tab.
+    var isOn: Bool {
+        switch self {
+        case .music: P.music
+        case .send: P.drop
+        case .note: P.notes
+        case .meeting: P.today
+        case .shelf: P.shelfTab
+        case .focus: P.focusTab
+        default: true
+        }
+    }
 
     var name: String {
         switch self {
@@ -20,7 +36,7 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .undo: "Undo"
         case .send: "Send"
         case .shelf: "Shelf"
-        case .focus: "Timer"
+        case .focus: "Focus"
         case .meeting: "Meetings"
         case .desktops: "Desktops"
         case .devices: "Batteries"
@@ -32,12 +48,12 @@ enum TourScene: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .music: "play.fill"
-        case .copies: "doc.on.clipboard"
+        case .copies: "doc.on.doc"
         case .note: "square.and.pencil"
         case .undo: "arrow.uturn.backward"
         case .send: "paperplane.fill"
-        case .shelf: "tray.and.arrow.down.fill"
-        case .focus: "timer"
+        case .shelf: "square.dashed"
+        case .focus: "checklist"
         case .meeting: "calendar"
         case .desktops: "square.grid.2x2.fill"
         case .devices: "battery.75percent"
@@ -54,7 +70,7 @@ enum TourScene: String, CaseIterable, Identifiable {
         case .undo: "⌃⌥Z brings back a closed app or moved file"
         case .send: "Files to Windows and Android, no app there"
         case .shelf: "Park files in the notch while you work"
-        case .focus: "A focus timer that stays in sight"
+        case .focus: "Your tasks, and a timer that stays in sight"
         case .meeting: "Your next meeting, from Apple or Google Calendar"
         case .desktops: "Every desktop, and windows between them"
         case .devices: "Headphones, mouse and Mac at a glance"

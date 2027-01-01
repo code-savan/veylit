@@ -57,7 +57,7 @@ final class IPhoneActivityBridge {
     var available: Bool { AXIsProcessTrusted() }
 
     private func scan() {
-        guard P.iphoneActivities, !busy, AXIsProcessTrusted(), !LockCards.isLocked else { return }
+        guard P.today, P.iphoneActivities, !busy, AXIsProcessTrusted(), !LockCards.isLocked else { return }
         let pids = NSWorkspace.shared.runningApplications.filter { app in
             guard let id = app.bundleIdentifier else { return false }
             return Self.hosts.contains(where: { $0.caseInsensitiveCompare(id) == .orderedSame }) || id.localizedCaseInsensitiveContains("liveactivit")

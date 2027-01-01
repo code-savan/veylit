@@ -28,6 +28,7 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
         didSet { UserDefaults.standard.set(total, forKey: "focusTotal") }
     }
     var now = Date()
+    static let shelfLimit = 30
     var files: [URL] = []
     var shelfMessage = ""
     var completed = false
@@ -37,10 +38,13 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
     @ObservationIgnored private var assertion: IOPMAssertionID = 0
     @ObservationIgnored private var previewURL: URL?
     @ObservationIgnored private var shelfTouched = Date()
+    @ObservationIgnored private(set) var shelfLightDue = false
 
     var remaining: TimeInterval { paused > 0 ? paused : max(0, end - now.timeIntervalSince1970) }
     var running: Bool { end > now.timeIntervalSince1970 && paused == 0 }
     var hasTimer: Bool { end > 0 || paused > 0 || completed }
+    /// A session is under way, paused or not.
+    var inSession: Bool { hasTimer && !completed }
     var progress: Double { total > 0 ? min(1, max(0, 1 - remaining / total)) : 0 }
     var timerText: String {
         let n = Int(ceil(remaining))
@@ -49,29 +53,45 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
     var endsAt: Date { Date(timeIntervalSince1970: end) }
     var task: String { String(note.split(separator: "\n").first ?? "").trimmingCharacters(in: .whitespaces) }
 
-    func start(minutes: Int = 25) {
-        now = Date(); total = Double(max(1, min(180, minutes))) * 60
+    /// How much of the session has gone by, pauses left out.
+    func elapsed(at date: Date) -> TimeInterval {
+        max(0, total - (paused > 0 ? paused : max(0, end - date.timeIntervalSince1970)))
+    }
+
+    func start(minutes: Int = 25, task: UUID? = nil) {
+        FocusTasks.shared.settle()
+        let minutes = max(1, min(180, minutes))
+        now = Date(); total = Double(minutes) * 60
         end = now.timeIntervalSince1970 + total; paused = 0; completed = false
+        FocusTasks.shared.began(minutes: minutes, task: task)
         IslandModel.shared.tab = .focus
         updateAssertion()
     }
     func togglePause() {
+        FocusTasks.shared.settle()
         now = Date()
         if paused > 0 { end = now.timeIntervalSince1970 + paused; paused = 0 }
         else if running { paused = remaining; end = 0 }
         updateAssertion()
     }
     func extend() {
+        FocusTasks.shared.settle()
         now = Date(); total = max(total, remaining) + 300
         if paused > 0 { paused += 300 } else { end = max(end, now.timeIntervalSince1970) + 300 }
         completed = false; updateAssertion()
     }
-    func reset() { end = 0; paused = 0; total = 0; completed = false; updateAssertion() }
+    func reset() {
+        FocusTasks.shared.settle()
+        end = 0; paused = 0; total = 0; completed = false; updateAssertion()
+        FocusTasks.shared.ended()
+        IslandModel.shared.leaveIfOff()
+    }
 
     /// Called once a second by the app clock.
     func tick() {
         if end > 0 { now = Date() }
         if end > 0 && end <= now.timeIntervalSince1970 && paused == 0 {
+            FocusTasks.shared.settle()
             end = 0; completed = true; updateAssertion()
             LiveCenter.shared.post(title: "Focus session complete", detail: "Nice work. Take a breath.", kind: "focus")
             if !privacy { NSSound(named: "Glass")?.play() }
@@ -96,24 +116,38 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
         DroppedFiles.read(providers, pasteboard: pasteboard, for: .shelf) { urls, lost in
             let shelf = Activities.shared
             var full = false
+            let before = shelf.files.count
             withAnimation(Motion.pick(Motion.morph)) {
                 for url in urls where !shelf.files.contains(url) {
-                    if shelf.files.count < 30 { shelf.files.append(url) } else { full = true; DroppedFiles.letGo(url) }
+                    if shelf.files.count < Self.shelfLimit { shelf.files.append(url) } else { full = true; DroppedFiles.letGo(url) }
                 }
             }
-            if full { shelf.shelfMessage = "The Shelf holds 30 files. Clear a few first." }
+            if shelf.files.count > before { shelf.shelfLightDue = true; shelf.lightShelf() }
+            if full { shelf.shelfMessage = "The Shelf holds \(Self.shelfLimit) files. Clear a few first." }
             else if lost > 0 { shelf.shelfMessage = lost == 1 ? "That one couldn't be read. Try dragging the saved file." : "\(lost) of those couldn't be read." }
         }
         return !providers.isEmpty
     }
 
-    func remove(_ url: URL) { withAnimation(Motion.pick(Motion.morph)) { files.removeAll { $0 == url } }; letGo([url]) }
+    /// Dropping a file opens the island, so the light waits until it has closed again.
+    func lightShelf() {
+        guard shelfLightDue, IslandModel.shared.mode != .expanded else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [self] in
+            guard shelfLightDue, IslandModel.shared.mode != .expanded else { return }
+            shelfLightDue = false
+            guard !files.isEmpty, !privacy, P.livingLightCopies, IslandController.shared?.quietForLight != true else { return }
+            LivingLight.shared.pulse(.shelf)
+        }
+    }
+
+    func remove(_ url: URL) { withAnimation(Motion.pick(Motion.morph)) { files.removeAll { $0 == url } }; letGo([url]); IslandModel.shared.leaveIfOff() }
 
     func clearShelf() {
         let old = files
         withAnimation(Motion.pick(Motion.morph)) { files.removeAll() }
         shelfMessage = ""
         letGo(old)
+        IslandModel.shared.leaveIfOff()
     }
 
     /// Copies Veylit made go to the Trash, unless Drop is still using them.
@@ -121,7 +155,7 @@ final class Activities: NSObject, QLPreviewPanelDataSource {
 
     /// Pictures Veylit is holding come back after a restart: there may be no other copy.
     func restoreShelf() {
-        for u in DroppedFiles.waiting(.shelf) where !files.contains(u) && files.count < 30 { files.append(u) }
+        for u in DroppedFiles.waiting(.shelf) where !files.contains(u) && files.count < Self.shelfLimit { files.append(u) }
         DroppedFiles.waiting(.drop).forEach(DroppedFiles.letGo)
         shelfTouched = Date()
     }
@@ -161,11 +195,15 @@ struct ShowVeylitShelf: AppIntent {
     static var openAppWhenRun = true
     @MainActor func perform() async throws -> some IntentResult { IslandController.shared?.open(.shelf); return .result() }
 }
+struct NotesOff: Error, CustomLocalizedStringResourceConvertible {
+    var localizedStringResource: LocalizedStringResource { "Notes is turned off in Veylit Settings." }
+}
 struct CaptureVeylitNote: AppIntent {
     static var title: LocalizedStringResource = "Capture Note"
     static var openAppWhenRun = true
     @Parameter(title: "Text") var text: String
     @MainActor func perform() async throws -> some IntentResult {
+        guard P.notes else { throw NotesOff() }
         NotesModel.shared.add(text); return .result()
     }
 }

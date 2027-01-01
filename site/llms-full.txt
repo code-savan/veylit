@@ -5,7 +5,7 @@ Source: https://github.com/code-savan/veylit (MIT license)
 Download: https://github.com/code-savan/veylit/releases/latest/download/Veylit.dmg
 Homebrew: brew install --cask code-savan/tap/veylit
 Requirements: macOS 14 Sonoma or later, Apple silicon or Intel. About 6 MB.
-Price: free. No account, no ads. The app sends an anonymous daily count (random ID, app and macOS version) that can be turned off in Settings › About.
+Price: free. No account, no ads. The app sends an anonymous daily count (random ID, app and macOS version) that can be turned off in Settings › Privacy & Lock Screen.
 
 ## What Veylit is
 

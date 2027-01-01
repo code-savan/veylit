@@ -17,7 +17,8 @@ enum Motion {
     /// The island settling back. No overshoot — things at rest should be calm.
     static let shrink = Animation.spring(response: 0.3, dampingFraction: 0.94)
     /// Size changes while compact (a new live activity arriving).
-    static let morph = Animation.spring(response: 0.32, dampingFraction: 0.86)
+    static let morphSpring = Spring(response: 0.32, dampingRatio: 0.86)
+    static let morph = Animation.spring(morphSpring)
     /// Small UI responses: tabs, toggles, hover.
     static let snappy = Animation.spring(response: 0.22, dampingFraction: 0.86)
     static let smooth = Animation.spring(response: 0.28, dampingFraction: 1)
@@ -37,12 +38,17 @@ enum Ink {
     static let hairline = Color.white.opacity(0.08)
     static let well = Color.white.opacity(0.07)
     static let selected = Color.white.opacity(0.17)
+    static let undo = Color(red: 1, green: 0.72, blue: 0.34)          // the light's amber
+    static let shelf = Color(red: 0.4, green: 0.66, blue: 1)          // and its blue
     static let focus = Color(red: 0.36, green: 0.86, blue: 0.62)
     static let alarm = Color(red: 1.0, green: 0.62, blue: 0.24)
 }
 
 func haptic(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
-    guard P.haptics else { return }
+    if P.haptics { vibrate(pattern) }
+}
+
+func vibrate(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
     NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
 }
 

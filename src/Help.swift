@@ -1,4 +1,4 @@
-// Every shortcut and gesture on one card, opened from the ? in the island.
+// Every shortcut and gesture on one card, opened from the … menu in the island.
 // After an update that adds something, the card opens by itself once, the first
 // time the island is opened, with the new things marked.
 
@@ -12,7 +12,8 @@ enum Help {
 
     struct Shortcut: Identifiable { let id: UInt32, keys: String, name: String, new: Bool }
     /// `id` is the global shortcut's own number, so a click does exactly what the keys do.
-    static let shortcuts = [
+    static var shortcuts: [Shortcut] { all.filter { $0.id != 2 || IslandModel.shared.modules.contains(.notes) } }
+    private static let all = [
         Shortcut(id: 1, keys: "⌃⌥Space", name: "Open or close", new: false),
         Shortcut(id: 4, keys: "⌃⌥V", name: "Clipboard", new: true),
         Shortcut(id: 2, keys: "⌃⌥N", name: "Floating note", new: true),
@@ -22,19 +23,21 @@ enum Help {
 
     struct Gesture: Identifiable { let symbol: String, name: String; var id: String { symbol } }
     /// Only what is switched on, so the card never teaches something that won't work.
-    static func gestures(hover: Bool = P.hoverExpand, swipes: Bool = P.gestures, drop: Bool = P.drop) -> [Gesture] {
+    static func gestures(hover: Bool = P.hoverExpand, swipes: Bool = P.gestures, shelf: Bool = P.shelfTab, drop: Bool = P.drop, music: Bool = P.music) -> [Gesture] {
         var all: [Gesture] = []
         if hover { all.append(Gesture(symbol: "cursorarrow", name: "Rest the pointer on the notch to open it")) }
         if swipes {
-            all.append(Gesture(symbol: "arrow.left.and.right", name: "Swipe sideways to change song"))
+            if music { all.append(Gesture(symbol: "arrow.left.and.right", name: "Swipe sideways to change song")) }
             all.append(Gesture(symbol: "arrow.up.and.down", name: "Swipe up or down to open or close"))
         }
-        all.append(Gesture(symbol: "tray.and.arrow.down", name: drop ? "Drag a file in to keep or send it" : "Drag a file in to keep it"))
+        let uses = [shelf ? "keep" : nil, drop ? "send" : nil].compactMap { $0 }
+        if !uses.isEmpty { all.append(Gesture(symbol: "tray.and.arrow.down", name: "Drag a file in to \(uses.joined(separator: " or ")) it")) }
         all.append(Gesture(symbol: "pin", name: "Pin it to keep it open"))
         return all
     }
 
     private(set) static var showingNews = false
+    static var newsText: String? { IslandModel.shared.modules.contains(.notes) ? news?.text : news.map { _ in "New: undo and clipboard previews" } }
 
     /// Someone new gets the tour, so there is nothing to announce to them.
     static func launched(knownUser: Bool) {
@@ -61,10 +64,10 @@ enum Help {
     struct Card: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
-                if Help.showingNews, let news = Help.news {
+                if Help.showingNews, let news = Help.newsText {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.focus)
-                        Text(news.text).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Text(news).font(.system(size: 13, weight: .semibold)).lineLimit(1)
                     }
                     .frame(height: 26, alignment: .top)
                 }
@@ -72,7 +75,7 @@ enum Help {
                     column("Shortcuts") { ForEach(Help.shortcuts) { ShortcutRow(shortcut: $0) } }
                         .frame(width: 208)
                     column("On the notch") {
-                        ForEach(Help.gestures()) { g in
+                        ForEach(Help.gestures(music: IslandModel.shared.modules.contains(.media))) { g in
                             HStack(spacing: 8) {
                                 Image(systemName: g.symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.secondary).frame(width: 16)
                                 Text(g.name).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.85)

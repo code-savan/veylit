@@ -26,6 +26,8 @@ final class MediaEngine: @unchecked Sendable {
     private var scriptPath: String?
     private var fwPath: String?
     private let queue = DispatchQueue(label: "veylit.media", qos: .userInitiated)
+    /// Now Playing is switched off. Only read and written on `queue`.
+    private var paused = false
     private var buffer = Data()
     private var payload: [String: Any] = [:]
     private var lastArtworkHash = 0
@@ -46,7 +48,8 @@ final class MediaEngine: @unchecked Sendable {
             Task { @MainActor in MediaModel.shared.error = "The media helper is missing. Reinstall Veylit." }
             return
         }
-        queue.async { self.clearAbandonedHelpers(); self.startStream(); self.refresh() }
+        let on = P.music
+        queue.async { self.paused = !on; self.clearAbandonedHelpers(); self.startStream(); self.refresh() }
     }
 
     /// A crash or force quit leaves the last helper running with nobody listening.
@@ -61,7 +64,7 @@ final class MediaEngine: @unchecked Sendable {
     }
 
     private func startStream() {
-        guard let scriptPath, let fwPath else { return }
+        guard !paused, let scriptPath, let fwPath else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         p.arguments = [scriptPath, fwPath, "stream", "--micros"]
@@ -91,6 +94,7 @@ final class MediaEngine: @unchecked Sendable {
     }
 
     private func ingest(_ data: Data) {
+        guard !paused else { return }
         buffer.append(data)
         while let idx = buffer.firstIndex(of: 0x0A) {
             let line = buffer.subdata(in: buffer.startIndex..<idx)
@@ -157,6 +161,7 @@ final class MediaEngine: @unchecked Sendable {
         let key = bundleID + "|" + title + "|" + artist
 
         Task { @MainActor in
+            guard P.music else { return }
             let m = MediaModel.shared
             let newTrack = key != m.trackKey && !title.isEmpty
             if m.error != nil { m.error = nil }
@@ -193,7 +198,7 @@ final class MediaEngine: @unchecked Sendable {
     }
 
     func refresh() {
-        guard let scriptPath, let fwPath else { return }
+        guard !paused, let scriptPath, let fwPath else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         p.arguments = [scriptPath, fwPath, "get", "--micros"]
@@ -220,6 +225,18 @@ final class MediaEngine: @unchecked Sendable {
     }
 
     func retry() { queue.async { if self.process == nil && !self.stopping { self.startStream() }; self.refresh() } }
+
+    /// Stops listening until `resume`. Brightness, which this also handles, carries on.
+    @MainActor func pause() {
+        queue.async {
+            self.paused = true
+            self.process?.terminationHandler = nil; self.process?.terminate(); self.process = nil
+            self.buffer.removeAll(); self.payload = [:]
+            self.cachedArtwork = nil; self.cachedAccent = nil; self.lastArtworkHash = 0; self.lastLook = ""
+        }
+        MediaModel.shared.clear(); SecondPlayer.shared.clear(); Players.shared.clear(); LockCards.shared.reconcile()
+    }
+    func resume() { queue.async { self.paused = false; if self.process == nil { self.startStream() }; self.refresh() } }
 
     func stop() {
         queue.sync { stopping = true; process?.terminationHandler = nil; process?.terminate(); process = nil }
@@ -444,7 +461,7 @@ final class CalendarEngine {
 
     func refresh() {
         let model = CalendarModel.shared
-        guard P.showCalendar else {
+        guard P.today, P.showCalendar else {
             clear(); model.connected = false; model.denied = false; model.status = "Up Next is turned off."; return
         }
         switch EKEventStore.authorizationStatus(for: .event) {
@@ -576,6 +593,7 @@ final class CalendarEngine {
             let count = calendars.count
             Task { @MainActor in
                 CalendarEngine.shared.loading = false
+                guard P.today, P.showCalendar else { return }
                 let m = CalendarModel.shared
                 if m.title != title { m.title = title }
                 if m.start != start { m.start = start }

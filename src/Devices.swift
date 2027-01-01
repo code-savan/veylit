@@ -221,8 +221,9 @@ struct BatteryRing: View {
 
 /// Peek shown when a device connects.
 struct DevicePeekRow: View {
+    let device: BTDevice?
     var body: some View {
-        if let d = DevicesModel.shared.lastConnected {
+        if let d = device {
             HStack(spacing: Space.m) {
                 Image(systemName: d.symbol).font(.system(size: 20, weight: .medium)).frame(width: 36, height: 36)
                     .background(Circle().fill(Ink.fill))
