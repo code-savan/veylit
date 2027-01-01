@@ -233,9 +233,8 @@ struct ClipRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Self.label(item)).font(.system(size: 13.5)).lineLimit(1).truncationMode(item.kind == .file ? .middle : .tail)
                 HStack(spacing: 4) {
-                    if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 12, height: 12) }
-                    Text(-item.date.timeIntervalSinceNow < 60 ? "Just now" : item.date.formatted(date: .omitted, time: .shortened))
-                    if let source = item.source { Text("· " + source.name).lineLimit(1).truncationMode(.middle) }
+                    if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 13, height: 13) }
+                    Text(item.origin).lineLimit(1)
                 }
                 .font(.system(size: 11)).foregroundStyle(Ink.secondary)
             }
@@ -255,7 +254,7 @@ struct ClipRow: View {
             if inside { rest = Task { try? await Task.sleep(for: .milliseconds(90)); if !Task.isCancelled { ClipboardModel.shared.hover(index) } } }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.title), \(item.text.prefix(200))\(item.pinned ? ", pinned" : "")")
+        .accessibilityLabel("\(item.title), \(item.text.prefix(200)), \(item.origin)\(item.pinned ? ", pinned" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("Copies it")
         .accessibilityAction { ClipboardController.shared.copyOnly(item) }
@@ -296,7 +295,7 @@ private struct ClipPreview: View {
                 if let id = item.appBundleID, let icon = AppIcons.icon(id) { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
                 if let source = item.source { SourceButton(item: item, source: source) }
                 else if let id = item.appBundleID {
-                    Text(NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? "")
+                    Text(AppIcons.name(id) ?? "")
                 }
                 Spacer(minLength: Space.s)
                 Text(detail).foregroundStyle(Ink.secondary).fixedSize()
@@ -307,7 +306,7 @@ private struct ClipPreview: View {
     }
 
     private var detail: String {
-        let when = item.date.formatted(.relative(presentation: .named))
+        let when = ClipItem.when(item.date)
         switch item.kind {
         case .text:
             let words = item.text.split { $0.isWhitespace || $0.isNewline }.count

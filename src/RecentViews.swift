@@ -138,4 +138,13 @@ enum AppIcons {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
         let i = NSWorkspace.shared.icon(forFile: url.path); cache[id] = i; return i
     }
+    private static var names: [String: String] = [:]
+    /// The app's name as Finder shows it, or nil if it's no longer on this Mac.
+    static func name(_ id: String) -> String? {
+        if let n = names[id] { return n }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        let shown = FileManager.default.displayName(atPath: url.path)
+        let n = shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown
+        names[id] = n; return n
+    }
 }

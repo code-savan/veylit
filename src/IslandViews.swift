@@ -330,7 +330,7 @@ private struct ShelfPeekRow: View {
     var body: some View {
         let files = Activities.shared.files
         HStack(spacing: Space.m) {
-            if let last = files.last { FileIcon(url: last, size: 32) }
+            if let last = files.last { FilePicture(url: last, size: CGSize(width: 44, height: 32)) }
             VStack(alignment: .leading, spacing: 1) {
                 Text("Added to Shelf").font(.system(size: 13, weight: .semibold))
                 Text(files.last?.lastPathComponent ?? "").font(.system(size: 12)).foregroundStyle(Ink.secondary).lineLimit(1)

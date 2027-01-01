@@ -59,8 +59,8 @@ private struct ClipLine: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ClipRow.label(item)).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Ink.primary).lineLimit(1)
                         HStack(spacing: 4) {
-                            if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 11, height: 11) }
-                            Text(place).lineLimit(1).truncationMode(.middle)
+                            if let icon = item.appBundleID.flatMap(AppIcons.icon) { Image(nsImage: icon).resizable().frame(width: 13, height: 13) }
+                            Text(item.origin).lineLimit(1)
                         }
                         .font(.system(size: 11)).foregroundStyle(Ink.secondary)
                     }
@@ -70,7 +70,7 @@ private struct ClipLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(item.title), \(item.text.prefix(200)), \(place)").accessibilityHint("Pastes it")
+            .accessibilityLabel("\(item.title), \(item.text.prefix(200)), \(item.origin)").accessibilityHint("Pastes it")
             if hover, item.canCite {
                 Button { paste(.withSource) } label: { Image(systemName: "quote.opening").font(.system(size: 11, weight: .semibold)) }
                     .buttonStyle(IconButtonStyle(size: 26)).help("Paste with its source").accessibilityLabel("Paste with its source")
@@ -96,13 +96,6 @@ private struct ClipLine: View {
         }
     }
 
-    /// "EdTech in Schools · example.org", or when it was copied if nobody knows where.
-    private var place: String {
-        guard let source = item.source else { return item.date.formatted(.relative(presentation: .named)) }
-        guard let more = source.detail else { return source.name }
-        return source.name + " · " + more
-    }
-
     private func press() {
         let keys = NSEvent.modifierFlags
         guard keys.contains(.option) else { return paste(.plain) }
@@ -119,17 +112,21 @@ struct ClipThumb: View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let plain = item.kind == .text || item.kind == .link
         picture
-            .frame(width: size, height: size)
+            .frame(width: width, height: size)
             .background(shape.fill(plain ? item.tint.opacity(0.14) : Color.clear))
             .clipShape(shape)
     }
+    private var file: URL { URL(fileURLWithPath: item.filePaths.first ?? "/") }
+    /// Pictures are wider, because a screenshot squeezed into a square is hard to tell from the next one.
+    private var width: CGFloat { item.kind == .image || (item.kind == .file && FilePictures.suits(file)) ? size * 1.5 : size }
+
     @ViewBuilder private var picture: some View {
         switch item.kind {
         case .image:
             if let img = ClipboardModel.shared.thumb(for: item) { Image(nsImage: img).resizable().scaledToFill() }
             else { Image(systemName: "photo").foregroundStyle(item.tint) }
         case .color: item.tint
-        case .file: Image(nsImage: NSWorkspace.shared.icon(forFile: item.filePaths.first ?? "/")).resizable()
+        case .file: FilePicture(url: file, size: CGSize(width: width, height: size), fills: true)
         case .link: Image(systemName: "link").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
         case .text: Image(systemName: "text.alignleft").font(.system(size: 13, weight: .medium)).foregroundStyle(item.tint)
         }

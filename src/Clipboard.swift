@@ -29,6 +29,19 @@ struct ClipItem: Identifiable, Codable, Equatable {
     /// The page or file it was copied from, when that could be found.
     var source: ClipSource?
 
+    /// The app, then the date and time, then the page or file if it's known: "Safari · Today, 7:17 PM · example.org".
+    @MainActor var origin: String {
+        [appBundleID.flatMap(AppIcons.name), Self.when(date), source?.name, source?.detail].compactMap { $0 }.joined(separator: " · ")
+    }
+    static func when(_ date: Date, now: Date = Date()) -> String {
+        let c = Calendar.current, time = date.formatted(date: .omitted, time: .shortened)
+        if c.isDate(date, inSameDayAs: now) { return "Today, " + time }
+        if let yesterday = c.date(byAdding: .day, value: -1, to: now), c.isDate(date, inSameDayAs: yesterday) { return "Yesterday, " + time }
+        let day: Date.FormatStyle = c.isDate(date, equalTo: now, toGranularity: .year)
+            ? .dateTime.weekday(.abbreviated).day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year()
+        return date.formatted(day) + ", " + time
+    }
+
     var title: String {
         switch kind {
         case .text: return "Text"

@@ -476,7 +476,7 @@ private struct FileTile: View {
     let hovered: Bool
     var body: some View {
         VStack(spacing: 5) {
-            FileIcon(url: url, size: 42)
+            FilePicture(url: url, size: CGSize(width: 60, height: 42))
             Text(url.lastPathComponent).font(.system(size: 10, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundStyle(Ink.secondary).frame(width: 68, height: 26, alignment: .top)
         }
