@@ -254,15 +254,18 @@ final class ClipboardModel {
         scheduleSave()
     }
 
-    private func trim() {
-        // Keep pinned clips forever; keep the 300 newest others, and at most 60 images.
+    /// Far more than anyone scrolls through, but the history can't fill the disk.
+    static let most = 5000, mostImages = 300
+
+    func trim() {
+        // Pinned clips don't count, and always stay.
         var kept: [ClipItem] = []
         var others = 0, imageCount = 0
         for item in items {
             if item.pinned { kept.append(item); continue }
-            if item.kind == .image { imageCount += 1; if imageCount > 60 { removeFiles(item); continue } }
+            if item.kind == .image { imageCount += 1; if imageCount > Self.mostImages { removeFiles(item); continue } }
             others += 1
-            if others > 300 { removeFiles(item); continue }
+            if others > Self.most { removeFiles(item); continue }
             kept.append(item)
         }
         items = kept
@@ -276,7 +279,7 @@ final class ClipboardModel {
 
     /// Forgets clips past the time limit. Pinned ones stay.
     func prune() {
-        let cutoff = P.historyCutoff
+        let cutoff = P.clipCutoff
         let old = items.filter { !$0.pinned && $0.date < cutoff }
         guard !old.isEmpty else { return }
         old.forEach(removeFiles)
@@ -406,12 +409,11 @@ final class ClipboardModel {
     }
 
     func load() {
+        // Copies and Undo used to share one limit. Anyone who chose a longer one than a week keeps it for their copies.
+        if P.defaults.object(forKey: "clipHours") == nil { P.set(max(P.historyHours, P.clipHoursAtFirst), "clipHours") }
         let url = Self.folder.appendingPathComponent("history.json")
         guard let data = try? Data(contentsOf: url), let list = try? JSONDecoder().decode([ClipItem].self, from: data) else { return }
         items = list
-        // Copies used to be kept with no time limit. Anyone who has older ones gets
-        // the longer choice, so an update doesn't wipe a whole week without asking.
-        if P.defaults.object(forKey: "historyHours") == nil { P.set(items.contains { !$0.pinned && $0.date < P.historyCutoff } ? 168.0 : 24.0, "historyHours") }
         prune()
     }
 }
