@@ -83,6 +83,9 @@ struct SettingsRoot: View {
                 case .about: AboutPane()
                 }
             }
+            // A page that touches the title bar scrolls on behind it, and runs into the title. This gap stops it there.
+            .padding(.top, 1)
+            .clipped()
             .navigationTitle((pane ?? .general).title)
         }
         .frame(minWidth: 760, minHeight: 540)
