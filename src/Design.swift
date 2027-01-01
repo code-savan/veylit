@@ -303,12 +303,14 @@ struct MediaVisualizer: View {
     let width: CGFloat
     let height: CGFloat
     var color: Color? = nil
+    /// The lock screen has its own, which nothing covers.
+    var inIsland = true
 
     var body: some View {
         if show {
             let media = MediaModel.shared
             Waveform(playing: media.playing, color: color ?? media.accent,
-                     animate: !(stillInBrowsers && media.isBrowser))
+                     animate: !(stillInBrowsers && media.isBrowser) && !(inIsland && IslandModel.shared.outOfSight))
                 .frame(width: width, height: height)
         }
     }

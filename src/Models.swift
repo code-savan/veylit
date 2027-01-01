@@ -143,6 +143,8 @@ final class IslandModel {
     var pinned = false
     var tab: IslandTab = .media
     var hovering = false
+    /// Faded out behind a full-screen app, so nothing in it needs to move.
+    var outOfSight = false
     var geometry = IslandGeometry()
     var style: IslandStyle = P.style
     /// The smaller size, for people who find the open island a lot.

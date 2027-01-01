@@ -171,6 +171,8 @@ private struct GeneralPane: View {
                 .onChange(of: display) { _, _ in IslandController.shared?.layout() }
                 Toggle("Stay visible over full-screen apps", isOn: $alwaysVisible)
                     .onChange(of: alwaysVisible) { _, _ in IslandController.shared?.scheduleFullscreenCheck() }
+                Text("When it's off, a full-screen app or video has the screen to itself. Move the pointer to the top edge to bring the island back.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Keyboard") {
                 LabeledContent("Open or close the island") { Text("⌃⌥Space").monospaced() }

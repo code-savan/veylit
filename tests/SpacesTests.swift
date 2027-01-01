@@ -23,6 +23,15 @@ check(SpaceMap.desktops(two, display: "B") == [Desktop(id: 5, number: 3, current
 check(SpaceMap.desktops([], display: nil).isEmpty && SpaceMap.desktops([["Spaces": "?"]], display: nil).isEmpty, "copes with an answer it doesn't know")
 check(SpaceMap.desktops([display("Main", current: 1, (1...12).map { ($0, 0) })], display: nil).count == 8, "stops at eight")
 
+print("Full screen")
+// What a MacBook with a notch reports while an app is full screen. The app's window stops below the notch and
+// the menu bar is still listed, so only the kind of space tells.
+func showing(_ type: Int, on name: String = "Main") -> [String: Any] { ["Display Identifier": name, "Current Space": ["ManagedSpaceID": 9, "type": type] as [String: Any], "Spaces": []] }
+check(SpaceMap.isFullScreen([showing(4)], display: "some-uuid") == true, "a full-screen app")
+check(SpaceMap.isFullScreen([showing(0)], display: "some-uuid") == false, "not a desktop, whatever its windows cover")
+check(SpaceMap.isFullScreen([showing(0, on: "A"), showing(4, on: "B")], display: "A") == false && SpaceMap.isFullScreen([showing(0, on: "A"), showing(4, on: "B")], display: "B") == true, "only on the display it fills")
+check(SpaceMap.isFullScreen([], display: nil) == nil && SpaceMap.isFullScreen([["Current Space": "?"]], display: nil) == nil, "says so when macOS doesn't tell")
+
 print("Grid")
 check([1, 2, 3, 4].allSatisfy { SpaceMap.columns($0) == 2 }, "up to four make a square")
 check(SpaceMap.columns(5) == 3 && SpaceMap.columns(6) == 3 && SpaceMap.columns(7) == 4 && SpaceMap.columns(8) == 4, "more get wider, not taller")

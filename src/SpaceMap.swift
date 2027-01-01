@@ -35,6 +35,16 @@ enum SpaceMap {
         return Array((match?.desktops ?? []).prefix(limit))
     }
 
+    /// macOS's type for the space a full-screen app, a video or a Split View gets to itself. Desktops are 0.
+    private static let fullScreenType = 4
+
+    /// Whether that display is showing something full screen. nil when macOS doesn't say.
+    static func isFullScreen(_ displays: [[String: Any]], display: String?) -> Bool? {
+        let match = displays.first { display != nil && $0["Display Identifier"] as? String == display } ?? displays.first
+        guard let type = (match?["Current Space"] as? [String: Any])?["type"] as? Int else { return nil }
+        return type == fullScreenType
+    }
+
     /// Always two rows, so four desktops make a square: 1 2 over 3 4.
     static func columns(_ count: Int) -> Int { max(2, (min(count, limit) + 1) / 2) }
 

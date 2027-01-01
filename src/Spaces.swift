@@ -16,7 +16,7 @@ extension P { static var spaces: Bool { bool("spacesTab", false) } }
 
 private struct SpaceWindow: Equatable, Sendable { let id: Int, pid: pid_t, frame: CGRect, onScreen: Bool }
 
-private struct SkyLight: @unchecked Sendable {
+struct SkyLight: @unchecked Sendable {
     typealias Connection = @convention(c) () -> Int32
     typealias Displays = @convention(c) (Int32) -> Unmanaged<CFArray>?
     typealias Where = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
@@ -36,13 +36,16 @@ private struct SkyLight: @unchecked Sendable {
         spacesOf = unsafeBitCast(w, to: Where.self)
     }
 
-    func desktops(on display: String?) -> [Desktop] {
-        guard let raw = displays(connection)?.takeRetainedValue(), let all = (raw as NSArray) as? [[String: Any]] else { return [] }
-        return SpaceMap.desktops(all, display: display)
+    private func all() -> [[String: Any]] {
+        guard let raw = displays(connection)?.takeRetainedValue() else { return [] }
+        return (raw as NSArray) as? [[String: Any]] ?? []
     }
 
+    func desktops(on display: String?) -> [Desktop] { SpaceMap.desktops(all(), display: display) }
+    func isFullScreen(on display: String?) -> Bool? { SpaceMap.isFullScreen(all(), display: display) }
+
     /// The app windows on each desktop, front-most first.
-    func windows(on ids: Set<Int>) -> [Int: [SpaceWindow]] {
+    fileprivate func windows(on ids: Set<Int>) -> [Int: [SpaceWindow]] {
         guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [:] }
         let me = getpid()
         var found: [Int: [SpaceWindow]] = [:]

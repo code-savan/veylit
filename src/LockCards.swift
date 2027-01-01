@@ -246,7 +246,7 @@ private struct LockMediaCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .trailing, spacing: 8) {
                     if media.artwork != nil { AppIconView(icon: media.appIcon, fallback: nil, size: 20) }
-                    MediaVisualizer(width: 18, height: 13, color: .white.opacity(0.9))
+                    MediaVisualizer(width: 18, height: 13, color: .white.opacity(0.9), inIsland: false)
                 }
             }
             if media.duration > 0 {

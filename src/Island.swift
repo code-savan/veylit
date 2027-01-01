@@ -273,6 +273,7 @@ final class IslandController {
     func expand(pinned: Bool) {
         guard !locked else { return }
         collapseWork?.cancel()
+        setFullscreenHidden(false)   // first, so the music bars it opens with are moving
         if model.mode != .expanded {
             // Open on whatever matters right now, unless the person just picked a tab.
             if !model.userChoseTab {
@@ -287,7 +288,6 @@ final class IslandController {
         }
         if pinned { model.pinned = true }
         panel.ignoresMouseEvents = false
-        setFullscreenHidden(false)
         if still == nil, !panel.isOnActiveSpace { revealOverFullscreen() }
     }
 
@@ -321,6 +321,8 @@ final class IslandController {
         suppressHoverUntil = Date().addingTimeInterval(0.5)
         if wasKey { panel.yieldKeyboard() }
         if !inside { panel.ignoresMouseEvents = true }
+        // Over a full-screen app it goes away again, once it has finished closing.
+        if fullscreen { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { IslandController.shared?.checkFullscreen() } }
     }
 
     // MARK: gestures
@@ -392,11 +394,11 @@ final class IslandController {
     private var fullscreenTimer: Timer?
 
     /// Checks right away and again as the full-screen animation finishes (it
-    /// takes most of a second), then keeps a light 1.5 s watch for cases with
+    /// takes most of a second), then keeps a light 2 s watch for cases with
     /// no notification at all — like a video going full screen inside Chrome.
     func scheduleFullscreenCheck() {
         fullscreenWork.forEach { $0.cancel() }
-        fullscreenWork = [0.15, 0.6, 1.2, 2.0].map { delay in
+        fullscreenWork = [0, 0.15, 0.6, 1.2, 2.0].map { delay in
             let work = DispatchWorkItem { IslandController.shared?.checkFullscreen() }
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             return work
@@ -409,11 +411,21 @@ final class IslandController {
         }
     }
 
-    /// Reads the on-screen window list (about a millisecond).
+    /// A full-screen app has the display to itself: the island fades out, its animation rests, and the sound
+    /// plays on. It comes back for the pointer at the top edge, for a shortcut, and when full screen ends.
     private func checkFullscreen() {
         guard !locked else { return }
         keepStill()
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return }
+        // macOS knows best. Games and players that only cover the desktop have no space of their own, so look for those too.
+        fullscreen = SkyLight.shared?.isFullScreen(on: SkyLight.uuid(of: Self.displayID(screen))) == true || windowsFillScreen()
+        if P.alwaysVisible { setSpansFullscreen(true) }
+        // Never hide it out from under the pointer.
+        setFullscreenHidden(fullscreen && !P.alwaysVisible && model.mode != .expanded && !inside)
+    }
+
+    /// Reads the on-screen window list (about a millisecond).
+    private func windowsFillScreen() -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
         let primaryTop = NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY
         let bounds = CGRect(x: screen.frame.minX, y: primaryTop - screen.frame.maxY, width: screen.frame.width, height: screen.frame.height)
         let me = ProcessInfo.processInfo.processIdentifier
@@ -441,16 +453,13 @@ final class IslandController {
         // so no single window covers the whole display.) If the person hides the menu
         // bar all the time, only trust a window that truly fills the screen.
         let alwaysHidesMenuBar = UserDefaults(suiteName: UserDefaults.globalDomain)?.bool(forKey: "_HIHideMenuBar") ?? false
-        let fs = coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
-        fullscreen = fs
-        if P.alwaysVisible { setSpansFullscreen(true) }
-        // Never hide it out from under the pointer.
-        setFullscreenHidden(fs && !P.alwaysVisible && model.mode != .expanded && !inside)
+        return coveredFully || (!menuBarShowing && coveredTop && !alwaysHidesMenuBar)
     }
 
     private func setFullscreenHidden(_ hide: Bool) {
         guard hide != hiddenForFullscreen else { return }
         hiddenForFullscreen = hide
+        model.outOfSight = hide
         if still != nil { return fade(to: hide ? 0 : 1) }   // over every desktop, so fading is all it takes
         if !spansFullscreen && !panel.isOnActiveSpace {
             // A full-screen Space the island isn't part of: nothing to hide, and it only comes when asked for.
@@ -503,6 +512,7 @@ final class IslandController {
     }
     private func revealOverFullscreen() {
         hiddenForFullscreen = false
+        model.outOfSight = false
         guard !spansFullscreen else { return }
         panel.alphaValue = 0
         setSpansFullscreen(true)
