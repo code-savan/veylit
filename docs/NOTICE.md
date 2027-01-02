@@ -13,5 +13,7 @@ protocol. The protocol was learned from Google's published sources, google/nearb
 and google/ukey2 (Apache-2.0), and from grishka/NearDrop (public domain). No code
 from them is included.
 
+Weather forecasts and city search come from Open-Meteo.com, under CC BY 4.0.
+
 Private APIs carry no compatibility guarantee. This feature does not bypass
 macOS authentication and is disabled by default.

@@ -55,6 +55,10 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Veylit Drop finds PCs and phones on your network and sends files straight to them. Nothing goes through the internet.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Veylit shows the weather where you are. Only an approximate position is used for the forecast.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Veylit shows the weather where you are. Only an approximate position is used for the forecast.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>

@@ -75,7 +75,7 @@ final class IslandController {
     private let host: IslandHostingView<IslandRoot>
     private let model = IslandModel.shared
     private var screen: NSScreen
-    private let canvas = CGSize(width: 760, height: 380)
+    private let canvas = CGSize(width: 760, height: 560)   // room for Today with the week's weather
     private var centerX: CGFloat = 0
     private var monitors: [Any] = []
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
@@ -294,6 +294,7 @@ final class IslandController {
     func open(_ tab: IslandTab, pinned: Bool = true) {
         model.tab = tab
         model.userChoseTab = true
+        WeatherModel.shared.weekOpen = false
         expand(pinned: pinned)
         if pinned && (tab == .focus || tab == .today) { panel.makeKey() }
     }
@@ -315,6 +316,7 @@ final class IslandController {
         withAnimation(Motion.pick(Motion.shrink)) {
             model.mode = .compact
             model.pinned = false
+            WeatherModel.shared.weekOpen = false
         }
         Tips.shared.hide(); Help.closed()
         model.userChoseTab = false
@@ -366,7 +368,7 @@ final class IslandController {
         add(ws, NSWorkspace.didActivateApplicationNotification) { IslandController.shared?.scheduleFullscreenCheck() }
         add(ws, NSWorkspace.willSleepNotification) { IslandController.shared?.collapse() }
         add(ws, NSWorkspace.didWakeNotification) {
-            IslandController.shared?.layout(); MediaEngine.shared.retry()
+            IslandController.shared?.layout(); MediaEngine.shared.retry(); WeatherModel.shared.refresh()
             IslandController.shared?.scheduleFullscreenCheck()
         }
         // The display went dark without locking (or before it locks): veil it now, lift it on wake.

@@ -401,7 +401,8 @@ private struct TodayPane: View {
     var body: some View {
         let cal = CalendarModel.shared, live = LiveCenter.shared
         Form {
-            Section { PaneHeader(pane: .today, detail: "Your next meeting with a one-click Join, alarms, iPhone Live Activities, and alerts that matter.") }
+            Section { PaneHeader(pane: .today, detail: "The weather, your next meeting with a one-click Join, alarms, iPhone Live Activities, and alerts that matter.") }
+            WeatherSection()
             Section("Up Next") {
                 Toggle("Show my next meeting", isOn: $calendar).onChange(of: calendar) { _, _ in CalendarEngine.shared.refresh() }
                 LabeledContent("Calendar") { Text(cal.status).foregroundStyle(.secondary).lineLimit(3) }

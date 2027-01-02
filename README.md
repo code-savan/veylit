@@ -65,6 +65,7 @@ those, download the latest version once by hand.
 |---|---|
 | **Now Playing** | Album art with the source app's badge (Spotify, Music, Chrome, VLC…), a live waveform tinted to the artwork, scrubbing, volume, and a Control Center-style output picker. Two-finger swipe to skip. In Settings → Now Playing, keep the bars still in browsers, hide them everywhere, or hide browser playback in the compact island. |
 | **Today** | Your next meeting, from any calendar on your Mac (Google Calendar too), with a countdown and a one-click **Join** (Zoom, Meet, Teams, Webex), iPhone Live Activities, alarms and the latest alert, all in one place. |
+| **Weather** | The temperature at the ends of the closed island. In Today, a moving sky with the next 24 hours; click it for seven days. Search for a city, or use your current location. Off until you turn it on in Settings › Today & Alerts. Data by [Open-Meteo](https://open-meteo.com). |
 | **iPhone Live Activities** | Rides, deliveries and scores that macOS shows from your iPhone appear in the island. Shortcuts can push their own with `veylit://activity`. |
 | **AirPods & Bluetooth** | Connect your AirPods and the island shows left, right and case battery rings. Click the battery for every device, with one-click connect. |
 | **Clipboard history** | ⌃⌥V opens everything you copied in the last 24 hours (or 7 or 30 days): rest the pointer on a copy to see it in full, click to copy it again. Videos play, websites show their first screen, files and colours open up. Type to search, ↩ to paste, ⌘P to pin. It can also remember the page or file each copy came from (Settings › Clipboard): ⌥↩ pastes it with its source, ⌥⇧↩ pastes a rough reference, ⌘O goes back there. A **Copies** tab in the island shows the latest ones, if you turn it on. Drag the window anywhere; click outside to close it. |
@@ -167,6 +168,7 @@ their frames with `veylit://tourframes` (see `src/TourFrame.swift`), and ffmpeg 
 | `src/LockCards.swift` | Lock-screen widget |
 | `src/Live.swift` | Alerts, alarms, live activities and notification mirroring |
 | `src/Banners.swift` | Tells real notifications apart from desktop widgets, and announces each one once |
+| `src/Weather.swift`, `Place.swift` | Weather: forecasts, the closed island, the strip in Today, its settings, and finding where you are |
 | `src/Activities.swift` | Focus, note and shelf model; App Intents |
 | `src/DropWire.swift` | Drop: MS-CDP framing, Bond/ValueSet, session crypto, device certificate |
 | `src/DropNearShare.swift` | Drop: network discovery, TCP link, CDP session, Nearby sharing sender |
@@ -195,7 +197,7 @@ open "veylit://debug/snapshot?mode=expanded&tab=media&path=/tmp/island.png"
 
 Veylit runs on your Mac. Your music, calendar, clipboard history, files and devices are never uploaded.
 
-Three things do go out:
+Three things do go out, and a fourth if you turn on the weather:
 
 - **Link previews**, when you select a copied link in the clipboard window: Veylit visits that link to show
   the page or play a few seconds of the video, so the site sees a visit from your Mac. It uses a throwaway
@@ -207,6 +209,9 @@ Three things do go out:
   `updated`, `active`), Veylit's version, the macOS version, the chip type and whether you installed
   with Homebrew. It goes to [TelemetryDeck](https://telemetrydeck.com), which stores no IP addresses.
   The code is all in [`src/Stats.swift`](src/Stats.swift).
+- **Weather**, only if you turn it on: the city you search for and the position of the one you chose go to
+  [Open-Meteo](https://open-meteo.com). If you choose to use your current location, macOS asks you first,
+  Apple looks up the name of the place, and Open-Meteo gets the position rounded to a tenth of a degree.
 
 Turn the count off in **Settings › About › Count this Mac anonymously**, or run
 `defaults write app.veylit.mac shareAnonymousStats -bool NO`.

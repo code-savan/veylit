@@ -102,12 +102,15 @@ struct CompactContent: View {
         let model = IslandModel.shared
         let kind = model.compactKind
         let wing = model.restingWing(for: kind)
+        let weather = WeatherModel.shared.wing
         HStack(spacing: 0) {
+            if weather > 0 { WeatherIcon().frame(width: weather).padding(.leading, 2).padding(.trailing, -2).transition(pop) }
             HStack(spacing: 0) { leading(kind); Spacer(minLength: 0) }
                 .padding(.leading, model.restingPadding).frame(width: wing).clipped()
             center(kind).frame(width: model.restingBaseWidth).clipped()
             HStack(spacing: 0) { Spacer(minLength: 0); trailing(kind) }
                 .padding(.trailing, model.restingPadding).frame(width: wing).clipped()
+            if weather > 0 { WeatherDegrees().frame(width: weather).padding(.trailing, 2).padding(.leading, -2).transition(pop) }
         }
         .padding(.horizontal, model.flare)
         .frame(height: model.restHeight)
@@ -261,7 +264,7 @@ struct PeekContent: View {
     var body: some View {
         let model = IslandModel.shared
         VStack(spacing: 0) {
-            if model.style != .floating { Color.clear.frame(height: model.geometry.barHeight) }
+            if model.style != .floating { Color.clear.frame(height: model.geometry.barHeight).overlay { WeatherEnds() } }
             Group {
                 if model.peek == .privacy { PrivacyPeekRow() }
                 else if let notice = LiveCenter.shared.visible { NoticeRow(notice: notice) }
@@ -387,10 +390,11 @@ struct ExpandedContent: View {
                 Color.clear.frame(height: g.barHeight)
                 IslandHeader().frame(height: 36).zIndex(1)
             }
+            if WeatherModel.shared.showsStrip { WeatherStrip().padding(.top, Space.cardTop).transition(.opacity) }
             ZStack {
                 if model.dropTargeted && P.drop {
                     DragTargets().transition(.materialize)
-                } else {
+                } else if !WeatherModel.shared.showsWeek {
                 card(model.tab)
                     .id(model.tab)
                     .transition(.asymmetric(
