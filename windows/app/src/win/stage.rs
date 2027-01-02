@@ -36,10 +36,10 @@ pub fn ui_color(c: Color) -> windows::UI::Color {
 }
 
 fn v2(x: f32, y: f32) -> Vector2 {
-    Vector2 { x: x, y: y }
+    Vector2 { x, y }
 }
 fn v3(x: f32, y: f32) -> Vector3 {
-    Vector3 { x: x, y: y, z: 0.0 }
+    Vector3 { x, y, z: 0.0 }
 }
 fn s(text: &str) -> HSTRING {
     HSTRING::from(text)
@@ -203,7 +203,8 @@ impl Stage {
     /// Springs one of the shape's numbers to a new value, carrying its speed along.
     fn spring(&self, name: &str, to: f32, velocity: f32, spring: Spring) -> Result<()> {
         let a = self.props.Compositor()?.CreateSpringScalarAnimation()?;
-        a.SetPeriod(seconds(spring.response))?;
+        // Windows counts a spring's period per radian, not per full swing.
+        a.SetPeriod(seconds(spring.response / std::f32::consts::TAU))?;
         a.SetDampingRatio(spring.damping)?;
         a.SetInitialVelocity(velocity)?;
         a.SetFinalValue(&PropertyValue::CreateSingle(to)?.cast::<IReference<f32>>()?)?;
@@ -242,7 +243,6 @@ impl Stage {
                         dc.FillRectangle(&D2D_RECT_F { left: x as f32, top: 0.0, right: x as f32 + 1.0, bottom: 1.0 }, &b);
                     }
                 }
-                let _ = D2D1_ANTIALIAS_MODE_ALIASED;
                 Ok(())
             })?;
             paint.brush.SetStretch(CompositionStretch::Fill)?;
@@ -276,7 +276,7 @@ impl Stage {
             drift.InsertKeyFrame(0.0, -t.slide)?;
             drift.InsertKeyFrameWithEasingFunction(1.0, 0.0, &ease_out(c)?)?;
             drift.SetDuration(seconds((t.fade_in * 2.0).max(0.01)))?;
-            visual.StartAnimation(&s("Translation.Y"), &drift).or_else(|_| visual.SetOffset(v3(0.0, 0.0)))?;
+            sprite.StartAnimation(&s("Offset.Y"), &drift)?;
             self.layer = Some(Layer { visual, sprite, surface, lives: vec![], w: 0.0 });
         }
         let scale = self.scale;

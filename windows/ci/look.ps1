@@ -12,6 +12,10 @@ elseif ($p.ExitCode -ne 0) { $failed = "The picture run ended with code $($p.Exi
 Copy-Item "$shotProfile/veylit.log" "$out/shot.log" -ErrorAction SilentlyContinue
 Get-Content "$out/shot.log" -ErrorAction SilentlyContinue
 
+# The same walk with a plain window, to compare the blur.
+$p = Start-Process $exe -ArgumentList '--shot', "$out/plain", '--profile', "$shotProfile-plain", '--plain' -PassThru
+if (-not $p.WaitForExit(60000)) { $p.Kill() }
+
 # Idle: start as a person would, leave it alone, and see what it uses.
 $idleProfile = "$out/profile-idle"
 $p = Start-Process $exe -ArgumentList '--profile', "$idleProfile" -PassThru
@@ -31,5 +35,5 @@ if ($p.HasExited) { $failed = 'Veylit closed by itself' } else {
   $p.Kill()
 }
 Copy-Item "$idleProfile/veylit.log" "$out/idle.log" -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force $shotProfile, $idleProfile -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force $shotProfile, "$shotProfile-plain", $idleProfile -ErrorAction SilentlyContinue
 if ($failed) { Write-Error $failed }

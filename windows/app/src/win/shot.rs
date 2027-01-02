@@ -13,6 +13,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result};
 
+use veylit_core::scene::ImageKey;
+use veylit_core::world::{Peek, Tab};
+
+use super::gfx::Pixels;
 use super::paths::{OrLog, log};
 use super::queue::send;
 use super::window::{Display, Window};
@@ -68,6 +72,21 @@ pub fn save_png(bgra: &[u8], w: u32, h: u32, to: &Path) -> Result<()> {
         frame.Commit()?;
         encoder.Commit()
     }
+}
+
+/// A made-up record cover, so no one else's picture is ever needed.
+pub fn sample_cover() -> Pixels {
+    let n = 300u32;
+    let mut data = Vec::with_capacity((n * n * 4) as usize);
+    for y in 0..n {
+        for x in 0..n {
+            let (u, v) = (x as f32 / n as f32, y as f32 / n as f32);
+            let sun = (1.0 - ((u - 0.62).hypot(v - 0.42) * 4.2)).clamp(0.0, 1.0).powf(0.35);
+            let c = |a: f32, b: f32, s: f32| ((((a + (b - a) * v) * (1.0 - sun)) + s * sun) * 255.0) as u8;
+            data.extend([c(0.62, 1.0, 0.55), c(0.16, 0.36, 0.72), c(0.88, 0.22, 1.0), 255]);
+        }
+    }
+    Pixels { w: n, h: n, data: std::sync::Arc::new(data) }
 }
 
 /// A busy, colourful page, so see-through and blur are easy to judge.
@@ -134,23 +153,49 @@ pub fn begin(dir: PathBuf) {
         let mid = (d.area.left + d.area.right) / 2;
         let k = |v: f32| (v * d.scale) as i32;
         let near = RECT { left: mid - k(360.0), right: mid + k(360.0), top: d.area.top, bottom: d.area.top + k(300.0) };
+        // Lit pixels tell how wide the island really is at that moment, which checks the springs.
         let shot = |name: &str| {
+            let before = super::clock();
             save_screen(near, &dir.join(format!("{name}.png"))).or_log(name);
+            log(&format!("{name} taken in {:.0} ms", (super::clock() - before) * 1000.0));
         };
+        let over = |x: f32, y: f32| move_pointer(mid + k(x), d.area.top + k(y), MOUSE_EVENT_FLAGS(0));
         log(&format!("display {}x{} at {}%", d.area.right - d.area.left, d.area.bottom - d.area.top, (d.scale * 100.0) as i32));
-        move_pointer(mid, d.area.top + k(500.0), MOUSE_EVENT_FLAGS(0));
-        rest(1200);
-        shot("1-closed");
-        move_pointer(mid, d.area.top + k(20.0), MOUSE_EVENT_FLAGS(0));
-        for (i, ms) in [150, 40, 40, 40, 60, 100].into_iter().enumerate() {
-            rest(ms);
-            shot(&format!("2-opening-{i}"));
+        over(0.0, 500.0);
+        rest(900);
+        shot("01-closed-empty");
+        over(0.0, 20.0);
+        rest(170);
+        for i in 0..4 {
+            shot(&format!("02-opening-{i}"));
+            rest(50);
         }
-        rest(1000);
-        shot("3-open");
-        move_pointer(mid, d.area.top + k(500.0), MOUSE_EVENT_FLAGS(0));
+        rest(900);
+        shot("03-open-empty");
+        over(0.0, 500.0);
         rest(1200);
-        shot("4-closed-again");
+        send(|app| {
+            app.world = veylit_core::view::sample(super::clock());
+            app.gfx.put_image(ImageKey::Cover(1), sample_cover());
+            app.refresh_all();
+        });
+        rest(700);
+        shot("04-closed-full");
+        over(0.0, 20.0);
+        rest(1300);
+        shot("05-music");
+        for (n, tab) in [(6, Tab::Timers), (7, Tab::Shelf), (8, Tab::Devices)] {
+            send(move |app| app.show_tab(tab));
+            rest(800);
+            shot(&format!("{n:02}-{tab:?}").to_lowercase());
+        }
+        over(0.0, 500.0);
+        rest(1200);
+        for (n, name, what) in [(9, "volume", Peek::Volume), (10, "track", Peek::Track), (11, "battery", Peek::Battery)] {
+            send(move |app| app.say(what, 1500));
+            rest(900);
+            shot(&format!("{n:02}-peek-{name}"));
+        }
         send(|app| {
             log(&format!("finished, island is {:?}", app.islands.first().map(|i| i.state.mode)));
             unsafe { PostQuitMessage(0) }

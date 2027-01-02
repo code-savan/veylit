@@ -9,6 +9,7 @@ use veylit_core::island::{Effect, Event, Island, Mode, Wake};
 use veylit_core::motion::Tokens;
 use veylit_core::scene::{Pointer, Scene};
 use veylit_core::view::{self, Action};
+use veylit_core::world::World;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
@@ -25,6 +26,9 @@ pub const ROOM_W: f32 = 720.0;
 pub const ROOM_H: f32 = 420.0;
 /// Gap between the screen's edge and a floating island.
 const FLOAT: f32 = 8.0;
+
+/// The one timer that redraws digits, and only while there are digits to redraw.
+const TICK: usize = 9;
 
 pub struct IslandWindow {
     pub display: Display,
@@ -54,7 +58,8 @@ impl IslandWindow {
         let half = (ROOM_W * k / 2.0).round() as i32;
         let room = RECT { left: mid - half, top: display.area.top, right: mid + half, bottom: display.area.top + (ROOM_H * k).round() as i32 };
         let quiet = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED;
-        let eyes = Window::new("Veylit", WS_POPUP, quiet | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP, room, None, |_, msg, _, _| match msg {
+        let layered = if std::env::args().any(|a| a == "--plain") { WINDOW_EX_STYLE(0) } else { WS_EX_LAYERED };
+        let eyes = Window::new("Veylit", WS_POPUP, (quiet & !WS_EX_LAYERED) | layered | WS_EX_TRANSPARENT | WS_EX_NOREDIRECTIONBITMAP, room, None, |_, msg, _, _| match msg {
             WM_NCHITTEST => Some(LRESULT(HTTRANSPARENT as isize)),
             _ => None,
         })?;
@@ -92,6 +97,10 @@ impl IslandWindow {
                     unsafe {
                         let _ = KillTimer(Some(hwnd), wp.0);
                     }
+                    if wp.0 == TICK {
+                        then(move |app| app.refresh(index, false));
+                        return Some(LRESULT(0));
+                    }
                     let wake = match wp.0 {
                         1 => Wake::Open,
                         2 => Wake::Close,
@@ -107,7 +116,7 @@ impl IslandWindow {
             // One step away from invisible: enough for Windows to send us the pointer.
             SetLayeredWindowAttributes(hands.0, COLORREF(0), 1, LWA_ALPHA)?;
         }
-        let scene = view::closed();
+        let scene = view::closed(&World::default(), false);
         let start = Shape { w: scene.w, h: scene.h, r: scene.h / 2.0, top: if look.edge { 0.0 } else { FLOAT } };
         let stage = Stage::new(gfx, eyes.0, ROOM_W, k, look, start)?;
         eyes.show(true);
@@ -133,14 +142,24 @@ impl IslandWindow {
         changed
     }
 
+    /// Asks to be laid out again after this many seconds, or never.
+    pub fn tick_in(&self, seconds: Option<f64>) {
+        unsafe {
+            match seconds {
+                Some(s) => drop(SetTimer(Some(self.hands.0), TICK, (s * 1000.0).ceil() as u32, None)),
+                None => drop(KillTimer(Some(self.hands.0), TICK)),
+            }
+        }
+    }
+
     /// Shows this scene, moving the island to fit it.
-    pub fn show(&mut self, gfx: &Gfx, scene: Scene<Action>, t: &Tokens, clock: f64) -> Result<()> {
+    pub fn show(&mut self, gfx: &Gfx, scene: Scene<Action>, swap: bool, t: &Tokens, clock: f64) -> Result<()> {
         let mode = self.state.mode;
-        let fresh = self.shown_mode != Some(mode);
+        let fresh = swap || self.shown_mode != Some(mode);
         let top = if self.look.edge { 0.0 } else { FLOAT };
         let radius = match mode {
             Mode::Closed => scene.h / 2.0,
-            Mode::Peek => 26.0,
+            Mode::Peek => view::PEEK_RADIUS.min(scene.h / 2.0),
             Mode::Open => view::OPEN_RADIUS,
         };
         self.stage.reshape(Shape { w: scene.w, h: scene.h, r: radius, top }, t, clock)?;

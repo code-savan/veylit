@@ -10,3 +10,4 @@ pub mod motion;
 pub mod scene;
 pub mod shade;
 pub mod view;
+pub mod world;
