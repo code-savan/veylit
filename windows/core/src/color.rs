@@ -96,7 +96,7 @@ pub fn cover_colors(pixels: &[u8]) -> [Color; 2] {
     let mut sum = [(0f32, 0f32, 0f32); BINS];
     let (mut grey, mut n) = (0f32, 0f32);
     let step = (pixels.len() / 4 / 4096).max(1);
-    for p in pixels.chunks_exact(4).step_by(step) {
+    for p in pixels.as_chunks::<4>().0.iter().step_by(step) {
         let c = Color::rgb(p[2] as f32 / 255.0, p[1] as f32 / 255.0, p[0] as f32 / 255.0);
         let (h, s, v) = c.hsv();
         grey += v;

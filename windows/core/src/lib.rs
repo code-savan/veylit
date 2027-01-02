@@ -8,6 +8,7 @@ pub mod color;
 pub mod island;
 pub mod motion;
 pub mod scene;
+pub mod settings;
 pub mod shade;
 pub mod view;
 pub mod world;

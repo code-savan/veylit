@@ -109,6 +109,8 @@ version = "0.1.0"
 dependencies = [
  "veylit-core",
  "windows",
+ "windows-collections",
+ "windows-core",
  "windows-numerics",
 ]
 

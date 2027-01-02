@@ -138,6 +138,14 @@ impl Display {
         Self::of(unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) })
     }
 
+    pub fn with_pointer() -> Option<Self> {
+        let mut at = POINT::default();
+        unsafe {
+            GetCursorPos(&mut at).ok()?;
+            Self::of(MonitorFromPoint(at, MONITOR_DEFAULTTOPRIMARY))
+        }
+    }
+
     pub fn all() -> Vec<Self> {
         use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC};
         use windows::core::BOOL;

@@ -447,9 +447,9 @@ fn device_tile(s: &mut Island, r: Rect, glyph: char, name: &str, battery: Option
 
 fn devices(w: &World, p: &Pointer) -> Island {
     let inner = OPEN_WIDTH - PAD * 2.0;
-    let mut tiles: Vec<(char, String, Option<(u8, bool)>)> = vec![];
+    let mut tiles = vec![];
     if let Some(b) = w.battery {
-        tiles.push(('\u{E7F8}', "This PC".into(), Some((b.percent, b.plugged))));
+        tiles.push(('\u{E7F8}', "This PC".to_string(), Some((b.percent, b.plugged))));
     }
     tiles.extend(w.devices.iter().map(|Device { name, kind, battery, .. }| (kind.glyph(), name.clone(), battery.map(|b| (b, false)))));
     tiles.truncate(6);

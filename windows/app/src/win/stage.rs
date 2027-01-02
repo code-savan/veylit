@@ -72,9 +72,7 @@ struct Layer {
 
 pub struct Stage {
     _target: DesktopWindowTarget,
-    root: ContainerVisual,
     props: CompositionPropertySet,
-    island: ContainerVisual,
     glow: SpriteVisual,
     content: ContainerVisual,
     layer: Option<Layer>,
@@ -184,9 +182,7 @@ impl Stage {
 
         Ok(Self {
             _target: target,
-            root,
             props,
-            island,
             glow,
             content,
             layer: None,
@@ -194,10 +190,6 @@ impl Stage {
             shape: [start.w, start.h, start.r, start.top].map(Moving::at_rest),
             scale,
         })
-    }
-
-    pub fn show(&self, yes: bool) -> Result<()> {
-        self.root.SetIsVisible(yes)
     }
 
     /// Springs one of the shape's numbers to a new value, carrying its speed along.
@@ -235,7 +227,6 @@ impl Stage {
             let paint = gfx.surface(64, 1)?;
             gfx.draw(&paint, 1.0, |dc| {
                 use windows::Win32::Graphics::Direct2D::Common::*;
-                use windows::Win32::Graphics::Direct2D::*;
                 unsafe {
                     for x in 0..64 {
                         let col = colors[0].mix(colors[1], x as f32 / 63.0);
@@ -307,9 +298,6 @@ impl Stage {
         Ok(())
     }
 
-    pub fn island(&self) -> &ContainerVisual {
-        &self.island
-    }
 }
 
 fn soft_brush(gfx: &Gfx, reach: f32, color: Color) -> Result<CompositionNineGridBrush> {

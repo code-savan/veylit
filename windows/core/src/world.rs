@@ -33,6 +33,23 @@ impl Media {
     }
 }
 
+/// A readable name for a player, for when Windows has none: "Spotify.exe" is Spotify.
+pub fn player_name(id: &str) -> String {
+    let file = id.rsplit(['\\', '/']).next().unwrap_or(id);
+    let base = file.split('!').next().unwrap_or(file).split('_').next().unwrap_or(file);
+    let base = base.strip_suffix(".exe").or(base.strip_suffix(".EXE")).unwrap_or(base);
+    match base.to_lowercase().as_str() {
+        "msedge" | "microsoftedge" => return "Microsoft Edge".into(),
+        "308046b0af4a39cb" | "firefox" => return "Firefox".into(),
+        "vlc" => return "VLC".into(),
+        _ => {}
+    }
+    // Store apps are called Publisher.App.
+    let last = base.rsplit('.').next().filter(|l| l.len() > 2).unwrap_or(base);
+    let mut c = last.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Output {
     pub id: String,
@@ -55,6 +72,14 @@ pub struct Battery {
     pub charging: bool,
     /// Minutes until empty, when Windows knows.
     pub minutes: Option<u32>,
+}
+
+impl Battery {
+    /// Worth a word: the charger came or went, or it just became low.
+    pub fn is_news(&self, before: &Battery) -> bool {
+        let fell_to = |p| self.percent <= p && before.percent > p && !self.plugged;
+        self.plugged != before.plugged || fell_to(20) || fell_to(10) || fell_to(5)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -85,6 +110,22 @@ impl DeviceKind {
                 (2, _) => Self::Mouse,
                 _ => Self::Other,
             },
+            _ => Self::Other,
+        }
+    }
+    /// Low-energy things often don't say what they are, but their name does.
+    pub fn or_by_name(self, name: &str) -> Self {
+        if self != Self::Other {
+            return self;
+        }
+        let n = name.to_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
+        match () {
+            _ if has(&["mouse", "mx master", "mx anywhere", "trackball"]) => Self::Mouse,
+            _ if has(&["keyboard", "keychron", "keys"]) => Self::Keyboard,
+            _ if has(&["pods", "buds", "headphone", "headset", "earbud"]) => Self::Headphones,
+            _ if has(&["controller", "gamepad", "dualsense"]) => Self::Gamepad,
+            _ if has(&["pen", "stylus"]) => Self::Pen,
             _ => Self::Other,
         }
     }
@@ -211,18 +252,17 @@ impl World {
     pub fn next_change(&self, open: bool, tab: Tab) -> Option<f64> {
         let to_next_second = |left: f64| (left.fract() + 0.004).min(1.0);
         if open {
-            return match tab {
-                Tab::Music => {
-                    let m = self.media().filter(|m| m.playing && m.length > 0.0)?;
+            let t = self.timers.soonest().filter(|t| t.paused.is_none()).map(|t| t.left(self.now));
+            let digits = match tab {
+                Tab::Music => self.media().filter(|m| m.playing && m.length > 0.0).map(|m| {
                     let rate = if m.rate > 0.0 { m.rate } else { 1.0 };
-                    Some(((1.0 - m.elapsed(self.now).fract()) / rate + 0.004).max(0.05))
-                }
-                Tab::Timers => self.timers.list.iter().any(|t| t.paused.is_none()).then(|| {
-                    let soon = self.timers.soonest().map_or(1.0, |t| t.left(self.now));
-                    to_next_second(soon).max(0.05)
+                    (1.0 - m.elapsed(self.now).fract()) / rate + 0.004
                 }),
+                Tab::Timers => t.map(to_next_second),
                 _ => None,
             };
+            // A timer must go off on time, whatever is on the screen.
+            return [digits, t].into_iter().flatten().reduce(f64::min).map(|s| s.max(0.05));
         }
         // Closed, a timer shows whole minutes until the last one, so it only wakes once a minute.
         let t = self.timers.soonest().filter(|t| t.paused.is_none())?;
@@ -292,6 +332,21 @@ mod tests {
     }
 
     #[test]
+    fn players_have_readable_names() {
+        for (id, name) in [
+            ("Spotify.exe", "Spotify"),
+            ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "SpotifyMusic"),
+            ("chrome", "Chrome"),
+            ("MSEdge", "Microsoft Edge"),
+            ("308046B0AF4A39CB", "Firefox"),
+            ("C:\\Apps\\foobar2000.exe", "Foobar2000"),
+            ("", ""),
+        ] {
+            assert_eq!(player_name(id), name);
+        }
+    }
+
+    #[test]
     fn follows_what_plays_unless_someone_chose() {
         let m = |id: &str, playing| Media { id: id.into(), playing, ..Default::default() };
         let mut w = World { media: vec![m("a", false), m("b", true)], ..Default::default() };
@@ -350,5 +405,16 @@ mod tests {
         assert_eq!(DeviceKind::from_class(5, 0x20), DeviceKind::Mouse);
         assert_eq!(DeviceKind::from_class(5, 0x10), DeviceKind::Keyboard);
         assert_eq!(DeviceKind::from_class(5, 2), DeviceKind::Gamepad);
+        assert_eq!(DeviceKind::Other.or_by_name("MX Master 3S"), DeviceKind::Mouse);
+        assert_eq!(DeviceKind::Phone.or_by_name("Keys"), DeviceKind::Phone);
+    }
+
+    #[test]
+    fn the_battery_only_speaks_up_when_it_matters() {
+        let b = |percent, plugged| Battery { percent, plugged, ..Default::default() };
+        assert!(b(80, true).is_news(&b(80, false)));
+        assert!(b(20, false).is_news(&b(21, false)));
+        assert!(!b(19, false).is_news(&b(20, false)));
+        assert!(!b(20, true).is_news(&b(21, true)));
     }
 }

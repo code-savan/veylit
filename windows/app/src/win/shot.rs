@@ -14,7 +14,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result};
 
 use veylit_core::scene::ImageKey;
+use veylit_core::view::Action;
 use veylit_core::world::{Peek, Tab};
+use windows::Foundation::{TimeSpan, TypedEventHandler};
+use windows::Media::{MediaPlaybackStatus, MediaPlaybackType, SystemMediaTransportControls, SystemMediaTransportControlsTimelineProperties};
+use windows::Win32::System::WinRT::ISystemMediaTransportControlsInterop;
 
 use super::gfx::Pixels;
 use super::paths::{OrLog, log};
@@ -47,7 +51,7 @@ pub fn save_screen(area: RECT, to: &Path) -> Result<()> {
         let _ = DeleteDC(memory);
         ReleaseDC(None, screen);
         copied?;
-        for p in pixels.chunks_exact_mut(4) {
+        for p in pixels.as_chunks_mut::<4>().0 {
             p[3] = 255;
         }
         save_png(&pixels, w as u32, h as u32, to)
@@ -142,10 +146,9 @@ fn rest(ms: u64) {
 pub fn begin(dir: PathBuf) {
     let _ = std::fs::create_dir_all(&dir);
     let Some(d) = Display::primary() else { return };
-    let picture = backdrop(d.area).or_log("test picture");
-    if let Some(p) = picture {
-        std::mem::forget(p);
-    }
+    let Some(picture) = backdrop(d.area).or_log("test picture") else { return };
+    let player = picture.0.0 as isize;
+    std::mem::forget(picture);
     std::thread::spawn(move || {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -196,9 +199,108 @@ pub fn begin(dir: PathBuf) {
             rest(900);
             shot(&format!("{n:02}-peek-{name}"));
         }
+        // From here on everything is real: a song from a pretend player, real clicks, real keys.
+        send(move |app| {
+            app.get_real();
+            play_song(HWND(player as _)).or_log("pretend player");
+        });
+        rest(1300);
+        shot("12-real-track");
+        over(0.0, 20.0);
+        rest(1300);
+        shot("13-real-music");
+        tell_world();
+        let click = |what: Action| {
+            let (to, from) = std::sync::mpsc::channel();
+            send(move |app| {
+                let scene = app.islands.first().map(|i| i.scene());
+                let at = scene.and_then(|s| s.hits.iter().find(|h| h.action == what).map(|h| (h.rect.x + h.rect.w / 2.0 - s.w / 2.0, h.rect.y + h.rect.h / 2.0)));
+                let _ = to.send(at);
+            });
+            let Ok(Some((x, y))) = from.recv_timeout(Duration::from_secs(2)) else { return log("nothing to click") };
+            over(x, y);
+            rest(120);
+            press(MOUSEEVENTF_LEFTDOWN);
+            rest(60);
+            press(MOUSEEVENTF_LEFTUP);
+        };
+        click(Action::PlayPause);
+        rest(900);
+        shot("14-real-paused");
+        click(Action::Tab(Tab::Timers));
+        rest(700);
+        click(Action::TimerStart(60));
+        rest(700);
+        shot("15-real-timer");
+        click(Action::Menu);
+        rest(900);
+        save_screen(d.area, &dir.join("16-menu.png")).or_log("menu");
+        tap(&[VK_ESCAPE]);
+        rest(300);
+        over(0.0, 500.0);
+        rest(1300);
+        tap(&[VK_CONTROL, VK_MENU, VIRTUAL_KEY(b'I' as u16)]);
+        rest(900);
+        shot("17-by-keyboard");
+        tell_world();
         send(|app| {
             log(&format!("finished, island is {:?}", app.islands.first().map(|i| i.state.mode)));
             unsafe { PostQuitMessage(0) }
         });
     });
+}
+
+/// Writes down what the app knows about this computer.
+fn tell_world() {
+    send(|app| {
+        let w = &app.world;
+        let media: Vec<_> = w.media.iter().map(|m| format!("{} / {} by {}, playing {}, {:.0} of {:.0} s", m.app, m.title, m.artist, m.playing, m.elapsed(super::clock()), m.length)).collect();
+        log(&format!("media {media:?}"));
+        log(&format!("audio {:?}, brightness {:?}, battery {:?}, devices {}", w.audio, w.brightness, w.battery, w.devices.len()));
+    });
+}
+
+/// Tells Windows a song is playing, the way a music app does.
+fn play_song(window: HWND) -> Result<()> {
+    let interop: ISystemMediaTransportControlsInterop = windows::core::factory::<SystemMediaTransportControls, _>()?;
+    let player: SystemMediaTransportControls = unsafe { interop.GetForWindow(window)? };
+    player.SetIsEnabled(true)?;
+    player.SetIsPlayEnabled(true)?;
+    player.SetIsPauseEnabled(true)?;
+    player.SetIsNextEnabled(true)?;
+    player.ButtonPressed(&TypedEventHandler::new(|from: windows::core::Ref<SystemMediaTransportControls>, what: windows::core::Ref<windows::Media::SystemMediaTransportControlsButtonPressedEventArgs>| {
+        let (from, what) = (from.ok()?, what.ok()?.Button()?);
+        log(&format!("the player was asked for button {}", what.0));
+        let play = what == windows::Media::SystemMediaTransportControlsButton::Play;
+        from.SetPlaybackStatus(if play { MediaPlaybackStatus::Playing } else { MediaPlaybackStatus::Paused })
+    }))?;
+    let shown = player.DisplayUpdater()?;
+    shown.SetType(MediaPlaybackType::Music)?;
+    shown.MusicProperties()?.SetTitle(&"Harbour Lights".into())?;
+    shown.MusicProperties()?.SetArtist(&"Test Player".into())?;
+    shown.Update()?;
+    let seconds = |s: i64| TimeSpan { duration: s * 10_000_000 };
+    let line = SystemMediaTransportControlsTimelineProperties::new()?;
+    line.SetEndTime(seconds(200))?;
+    line.SetMaxSeekTime(seconds(200))?;
+    line.SetPosition(seconds(42))?;
+    player.UpdateTimelineProperties(&line)?;
+    player.SetPlaybackStatus(MediaPlaybackStatus::Playing)?;
+    std::mem::forget(player);
+    Ok(())
+}
+
+fn press(what: MOUSE_EVENT_FLAGS) {
+    let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: what, ..Default::default() } } };
+    unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
+}
+
+/// Presses keys together, and lets go in the other order.
+fn tap(keys: &[VIRTUAL_KEY]) {
+    let key = |k: VIRTUAL_KEY, up: bool| {
+        let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+        INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: k, dwFlags: flags, ..Default::default() } } }
+    };
+    let all: Vec<INPUT> = keys.iter().map(|k| key(*k, false)).chain(keys.iter().rev().map(|k| key(*k, true))).collect();
+    unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
 }

@@ -1,21 +1,31 @@
 mod app;
+mod audio;
+mod devices;
 mod gfx;
 mod island;
+mod media;
 mod paint;
 mod paths;
+mod pictures;
+mod power;
 mod queue;
+mod shell;
 mod shot;
 mod stage;
+mod system;
 mod window;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-use paths::log;
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, LRESULT, RECT, RPC_E_CHANGED_MODE};
+use paths::{OrLog, log};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, RECT, RPC_E_CHANGED_MODE, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::WinRT::{CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions};
+use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Result, w};
@@ -78,20 +88,12 @@ fn start() -> Result<i32> {
         window::register()?;
         log(&format!("Veylit {} on build {}, blur {}", env!("CARGO_PKG_VERSION"), build(), can_blur()));
 
-        let hub = window::Window::new("Veylit hub", WS_POPUP, WS_EX_TOOLWINDOW, RECT::default(), None, |_, msg, _, l| {
-            if msg == queue::WM_JOB {
-                queue::received(l);
-                return Some(LRESULT(0));
-            }
-            if msg == WM_APP + 2 {
-                queue::then(|app| app.island(0, veylit_core::island::Event::Toggle));
-                return Some(LRESULT(0));
-            }
-            None
-        })?;
-        let mut app = app::App::new()?;
-        app.start()?;
+        let hub = window::Window::new("Veylit hub", WS_POPUP, WS_EX_TOOLWINDOW, RECT::default(), None, hub_says)?;
+        let mut app = app::App::new(hub.0)?;
+        app.demo = shot.is_some();
+        app.build_islands();
         queue::install(app, hub.0);
+        queue::then(|app| app.listen());
         if let Some(dir) = shot {
             shot::begin(dir);
         }
@@ -104,4 +106,70 @@ fn start() -> Result<i32> {
         queue::uninstall();
         Ok(msg.wParam.0 as i32)
     }
+}
+
+/// Waits for a flurry of display changes to settle before doing anything about it.
+const SETTLE: usize = 1;
+
+/// The hidden window everything from Windows arrives at: shortcuts, the tray, power, displays.
+fn hub_says(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+    use system::{Command, KEY_CLIPBOARD, KEY_ISLAND};
+    static TASKBAR: OnceLock<u32> = OnceLock::new();
+    let taskbar = *TASKBAR.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
+    let menu = || {
+        // Copied out first: the menu runs its own loop and the app must be free meanwhile.
+        let chosen = Rc::new(RefCell::new(None));
+        let to = chosen.clone();
+        queue::then(move |app| {
+            app.hold(true);
+            *to.borrow_mut() = Some(app.settings.clone());
+        });
+        let settings = chosen.borrow_mut().take();
+        let command = settings.and_then(|s| system::menu(hwnd, &s));
+        queue::then(move |app| {
+            app.hold(false);
+            if let Some(c) = command {
+                app.command(c);
+            }
+        });
+    };
+    match msg {
+        queue::WM_JOB => queue::received(lp),
+        // A second copy was started.
+        m if m == WM_APP + 2 => queue::then(|app| app.toggle()),
+        system::WM_MENU => menu(),
+        system::WM_TRAY => match (lp.0 & 0xFFFF) as u32 {
+            // A click, or Enter with the keyboard on it.
+            NIN_SELECT | 1025 => queue::then(|app| app.toggle()),
+            WM_CONTEXTMENU => menu(),
+            _ => {}
+        },
+        system::WM_EDGE => queue::then(|app| app.look_for_full_screen()),
+        WM_HOTKEY => {
+            let c = match wp.0 as i32 {
+                KEY_ISLAND => Command::Island,
+                KEY_CLIPBOARD => Command::Clipboard,
+                _ => Command::Notes,
+            };
+            queue::then(move |app| app.command(c));
+        }
+        WM_POWERBROADCAST => {
+            queue::then(|app| {
+                app.battery_changed();
+                app.refresh_all();
+            });
+            return Some(LRESULT(1));
+        }
+        WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
+            unsafe { SetTimer(Some(hwnd), SETTLE, 400, None) };
+            return None;
+        }
+        WM_TIMER if wp.0 == SETTLE => {
+            unsafe { KillTimer(Some(hwnd), SETTLE) }.or_log("settle");
+            queue::then(|app| app.check_surroundings());
+        }
+        m if m == taskbar => queue::then(|app| app.taskbar_came_back()),
+        _ => return None,
+    }
+    Some(LRESULT(0))
 }

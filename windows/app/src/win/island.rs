@@ -5,6 +5,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use veylit_core::color::Color;
 use veylit_core::island::{Effect, Event, Island, Mode, Wake};
 use veylit_core::motion::Tokens;
 use veylit_core::scene::{Pointer, Scene};
@@ -12,7 +13,7 @@ use veylit_core::view::{self, Action};
 use veylit_core::world::World;
 use windows::Win32::Foundation::*;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::Result;
 
@@ -41,6 +42,7 @@ pub struct IslandWindow {
     _eyes: Window,
     hands: Window,
     hidden: bool,
+    glowing: Option<[Color; 2]>,
 }
 
 fn timer_id(w: Wake) -> usize {
@@ -90,15 +92,24 @@ impl IslandWindow {
                     });
                     Some(LRESULT(0))
                 }
-                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => at(Some(true)),
-                WM_LBUTTONUP => at(Some(false)),
+                WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+                    // A slider keeps following the pointer past the island's edge.
+                    unsafe { SetCapture(hwnd) };
+                    at(Some(true))
+                }
+                WM_LBUTTONUP => {
+                    unsafe {
+                        let _ = ReleaseCapture();
+                    }
+                    at(Some(false))
+                }
                 WM_MOUSEACTIVATE => Some(LRESULT(MA_NOACTIVATE as isize)),
                 WM_TIMER => {
                     unsafe {
                         let _ = KillTimer(Some(hwnd), wp.0);
                     }
                     if wp.0 == TICK {
-                        then(move |app| app.refresh(index, false));
+                        then(move |app| app.time_passed(index));
                         return Some(LRESULT(0));
                     }
                     let wake = match wp.0 {
@@ -121,7 +132,7 @@ impl IslandWindow {
         let stage = Stage::new(gfx, eyes.0, ROOM_W, k, look, start)?;
         eyes.show(true);
         hands.show(true);
-        Ok(Self { display, state: Island::default(), pointer: Pointer::default(), stage, scene, shown_mode: None, look, _eyes: eyes, hands, hidden: false })
+        Ok(Self { display, state: Island::default(), pointer: Pointer::default(), stage, scene, shown_mode: None, look, _eyes: eyes, hands, hidden: false, glowing: None })
     }
 
     pub fn event(&mut self, event: Event) -> bool {
@@ -187,6 +198,15 @@ impl IslandWindow {
 
     pub fn scene(&self) -> &Scene<Action> {
         &self.scene
+    }
+
+    /// Lights the island's edge in the cover's colours.
+    pub fn glow(&mut self, gfx: &Gfx, colors: Option<[Color; 2]>) -> Result<()> {
+        if self.glowing == colors {
+            return Ok(());
+        }
+        self.glowing = colors;
+        self.stage.set_glow(gfx, colors)
     }
 
     pub fn hide(&mut self, yes: bool) {
