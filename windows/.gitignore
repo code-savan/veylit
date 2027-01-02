@@ -1,0 +1,6 @@
+# Paid features. Private: this folder must never be pushed.
+/pro/
+
+/target/
+/dist/
+/out/
