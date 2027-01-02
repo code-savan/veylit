@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if env["VEYLIT_SKIP_MONITOR"] == nil { SystemMonitor.shared.start(); SystemMonitor.shared.refreshAudio() }
         if env["VEYLIT_SKIP_CAL"] == nil { CalendarEngine.shared.start() }
         LiveCenter.shared.start()
+        WeatherModel.shared.start()
         Activities.shared.restoreShelf()
         if env["VEYLIT_SKIP_BT"] == nil { BluetoothEngine.shared.start() }
         ClipboardModel.shared.start()

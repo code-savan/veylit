@@ -227,6 +227,7 @@ final class IslandModel {
 
     var expandedContentHeight: CGFloat {
         if dropTargeted && P.drop { return 104 }
+        if WeatherModel.shared.showsWeek { return 0 }
         if Activities.shared.privacy && [.today, .recent, .spaces, .clips].contains(tab) { return 92 }
         switch tab {
         case .media: return MediaModel.shared.active ? (compact ? 116 : 138) + (SecondPlayer.shared.shown == nil ? 0 : (compact ? 43 : 48)) : 72
@@ -250,8 +251,8 @@ final class IslandModel {
 
     var headerInBar: Bool { !geometry.hasNotch && style != .floating }
 
-    /// From the top of the open island to the bottom of its header.
-    var expandedTop: CGFloat { style == .floating ? 44 : (headerInBar ? max(geometry.barHeight, 36) : geometry.barHeight + 36) }
+    /// From the top of the open island to the bottom of its header, and of the weather under it in Today.
+    var expandedTop: CGFloat { (style == .floating ? 44 : (headerInBar ? max(geometry.barHeight, 36) : geometry.barHeight + 36)) + WeatherModel.shared.stripSpace }
 
     /// How tall the closed island is when no pet is walking under it.
     var restHeight: CGFloat { style == .floating ? geometry.barHeight - 6 : geometry.barHeight }
@@ -266,7 +267,7 @@ final class IslandModel {
         let g = geometry, f = flare
         switch displayMode {
         case .compact:
-            let w = restingBaseWidth + restingWing(for: compactKind) * 2
+            let w = restingBaseWidth + (restingWing(for: compactKind) + WeatherModel.shared.wing) * 2
             return CGSize(width: w + f * 2, height: restHeight + PetStage.shared.floor)
         case .peek:
             let top = style == .floating ? 0 : g.barHeight
@@ -322,6 +323,7 @@ final class IslandModel {
     func clearPeek() { peekWork?.cancel(); peek = nil }
 
     func select(_ newTab: IslandTab) {
+        if WeatherModel.shared.weekOpen { withAnimation(Motion.pick(Motion.morph)) { WeatherModel.shared.weekOpen = false } }
         guard newTab != tab else { return }
         let all = IslandTab.allCases
         tabForward = (all.firstIndex(of: newTab) ?? 0) > (all.firstIndex(of: tab) ?? 0)
